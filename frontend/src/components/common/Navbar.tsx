@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Activity, Boxes, ChevronRight, Clock3, FileText, LayoutDashboard, LockKeyhole, LogOut, Menu, PackageCheck, PanelLeftClose, Palette, Printer, Settings, Store, Users, X, CircleDollarSign } from 'lucide-react';
+import { Activity, Boxes, ChevronRight, ClipboardCheck, Clock3, FileText, LayoutDashboard, LockKeyhole, LogOut, Menu, PackageCheck, PanelLeftClose, Palette, Printer, Settings, Store, Users, X, CircleDollarSign } from 'lucide-react';
 import type { User } from '../../types.ts';
 import { Button, IconButton } from './UI.tsx';
 import { useBranding } from './BrandingContext.tsx';
@@ -13,7 +13,7 @@ interface NavbarProps {
   children: React.ReactNode;
 }
 
-const roleLabels = { ADMIN: 'Admin', WAREHOUSE: 'Warehouse', OUTLET: 'Outlet', FINANCE: 'Finance' };
+const roleLabels = { ADMIN: 'Admin', WAREHOUSE: 'Warehouse', OUTLET: 'Outlet', FINANCE: 'Finance', AUDITOR: 'Auditor' };
 
 export const Navbar: React.FC<NavbarProps> = ({ currentUser, activeNav, onNavigate, onLogout, children }) => {
   const { branding } = useBranding();
@@ -31,6 +31,8 @@ export const Navbar: React.FC<NavbarProps> = ({ currentUser, activeNav, onNaviga
     ? [dashboard, { id: 'inventory', label: 'Inventory', icon: Boxes }, { id: 'requests', label: 'Request Outlet', icon: PackageCheck }, history, { id: 'finance', label: 'Finance', icon: CircleDollarSign }]
     : currentUser.role === 'FINANCE'
       ? financeItems
+    : currentUser.role === 'AUDITOR'
+      ? [{ id: 'dashboard', label: 'Dashboard Auditor', icon: LayoutDashboard }, { id: 'audit-form', label: 'Form Audit', icon: ClipboardCheck }, { id: 'history', label: 'Riwayat Audit', icon: Clock3 }]
       : [dashboard, { id: 'request', label: 'HD Request', icon: FileText }, history];
   const title = navItems.find((item) => item.id === activeNav)?.label || 'Dashboard';
   const initials = currentUser.name.split(' ').filter(Boolean).slice(0, 2).map((name) => name[0]).join('');

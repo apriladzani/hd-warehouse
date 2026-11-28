@@ -1654,3 +1654,57 @@ test('Mapping gabungan: CSK 1 and CSK 2 Cisalak of HD Outlet and HD Attendance b
     assert.equal(amountOf(report, 'LC'), '158000.000000', '28.000 from HD Outlet + 50.000 + 80.000 salaries');
   });
 });
+
+// Daily outlet audit, AUDITOR role only.
+const fullAudit = (extra: Record<string, unknown> = {}, grade = (code: string) => (code.startsWith('A') ? 'A' : code.startsWith('D') ? 'C' : 'B')) => ({
+  outletId: 3, auditDate: '2026-11-20', shift: 'PAGI', officerName: 'Rina', result: 'SIAP_BUKA', resultNotes: '', checkedBy: 'Auditor Smoke', staffName: 'Rina',
+  items: ['A1','A2','A3','A4','B1','B2','B3','B4','C1','C2','C3','C4','D1','D2','D3','D4','D5','E1','E2','E3','F1','F2','F3','F4'].map(code => ({ code, grade: grade(code), note: code === 'D1' ? 'Lantai licin dekat fryer' : '' })),
+  ...extra,
+});
+test('auditor: only the Auditor role reaches the audit, a full checklist is scored and saved, history and ranking follow', async () => {
+  await withApi(async ({ connection, base, outlet, warehouse, anonymous }) => {
+    await connection.query("INSERT INTO outlets (id, outlet_code, outlet_name, is_active) VALUES (3, 'CSL', 'Cisalak', 1), (4, 'ABH', 'Aboh', 1)");
+    await connection.query("INSERT INTO users (id, name, username, email, password, role, is_active) VALUES (12, 'Auditor Smoke', 'smoke-auditor', 'auditor@smoke.test', 'auditor-pass', 'AUDITOR', 1)");
+    const auditor = client(base);
+    const login = await auditor.call('POST', '/api/auth/login', { email: 'auditor@smoke.test', password: 'auditor-pass' });
+    assert.deepEqual([login.status, login.body.user.role], [200, 'AUDITOR']);
+
+    assert.equal((await anonymous.call('GET', '/api/audit/meta')).status, 401);
+    for (const other of [outlet, warehouse]) assert.equal((await other.call('GET', '/api/audit/dashboard')).status, 403, 'other roles stay out of the audit');
+    assert.equal((await auditor.call('GET', '/api/admin/users')).status, 403, 'auditor is not admin');
+    assert.equal((await auditor.call('GET', '/api/finance/v2/accounts')).status, 403, 'auditor is not finance');
+
+    const meta = (await auditor.call('GET', '/api/audit/meta')).body;
+    assert.deepEqual([meta.sections.length, meta.sections.flatMap((s: any) => s.items).length, meta.outlets.map((o: any) => o.name)], [6, 24, ['Aboh', 'Cisalak', 'Smoke Outlet']]);
+
+    // 4 A (95) + 8 B (85) + 5 C (70) + 7 B ... A1-A4 = A, D1-D5 = C, the rest B: (4×95 + 15×85 + 5×70) / 24 = 83.54
+    const saved = await auditor.call('POST', '/api/audit/reports', fullAudit());
+    assert.equal(saved.status, 201, JSON.stringify(saved.body));
+    assert.deepEqual([saved.body.report.finalScore, saved.body.report.grade, saved.body.report.status, saved.body.report.items.length, saved.body.report.auditorName],
+      [83.54, 'B', 'Lulus', 24, 'Auditor Smoke']);
+    assert.equal(saved.body.report.items.find((i: any) => i.code === 'D1').note, 'Lantai licin dekat fryer');
+    assert.equal((await auditor.call('POST', '/api/audit/reports', fullAudit())).status, 409, 'one audit per outlet, day and shift');
+
+    const missing = fullAudit(); missing.items = missing.items.slice(1);
+    assert.equal((await auditor.call('POST', '/api/audit/reports', { ...missing, shift: 'SIANG' })).status, 400, 'every point must be graded');
+    assert.equal((await auditor.call('POST', '/api/audit/reports', fullAudit({ shift: 'SORE' }))).status, 400);
+    assert.equal((await auditor.call('POST', '/api/audit/reports', fullAudit({ shift: 'SIANG', result: 'PERALATAN_RUSAK' }))).status, 400, 'broken equipment needs a note');
+    const aboh = await auditor.call('POST', '/api/audit/reports', fullAudit({ outletId: 4, shift: 'MALAM', auditDate: '2026-11-21' }, () => 'D'));
+    assert.deepEqual([aboh.status, aboh.body.report.finalScore, aboh.body.report.grade, aboh.body.report.status], [201, 30, 'D', 'Tidak Lulus']);
+
+    const history = (await auditor.call('GET', '/api/audit/reports?outletId=3')).body.reports;
+    assert.deepEqual(history.map((r: any) => r.outletName), ['Cisalak'], 'each outlet has its own history');
+    assert.equal((await auditor.call('GET', '/api/audit/reports?shift=MALAM')).body.reports.length, 1);
+    assert.equal((await auditor.call('GET', '/api/audit/reports?startDate=2026-11-21&endDate=2026-11-21')).body.reports[0].outletName, 'Aboh');
+    const detail = (await auditor.call('GET', `/api/audit/reports/${history[0].id}`)).body.report;
+    assert.deepEqual([detail.items[0].code, detail.items[0].label, detail.items[0].grade, detail.items[0].score], ['A1', 'Wajan / Deep Fryer bersih, tidak berkerak', 'A', 95]);
+    assert.equal((await auditor.call('GET', '/api/audit/reports/999')).status, 404);
+
+    const dashboard = (await auditor.call('GET', '/api/audit/dashboard')).body;
+    assert.deepEqual([dashboard.audits, dashboard.average, dashboard.best.outletName, dashboard.worst.outletName, dashboard.ranking.map((r: any) => r.rank), dashboard.trend.length], [2, 56.77, 'Cisalak', 'Aboh', [1, 2], 2]);
+    const period = (await auditor.call('GET', '/api/audit/ranking?startDate=2026-11-21&endDate=2026-11-30')).body.ranking;
+    assert.deepEqual(period.map((r: any) => [r.rank, r.outletName]), [[1, 'Aboh']], 'ranking by period');
+    const [[outletRow]] = await connection.query('SELECT COUNT(*) AS n FROM outlets');
+    assert.equal(Number(outletRow.n), 3, 'existing data untouched');
+  });
+});

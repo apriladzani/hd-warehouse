@@ -94,6 +94,7 @@ import {
   registerHDReceiving,
   registerUser,
 } from './db/repository.ts';
+import { createAuditRouter } from './audit/auditRouter.ts';
 import { loadLedger } from './db/periodClosing.ts';
 import { createFinanceScope, outletView } from './finance/outletScope.ts';
 import type { ItemCategory } from './db/repository.ts';
@@ -133,6 +134,8 @@ const operationalSessions = createOperationalSessions(mysqlSelectExecutor(operat
 const financeReadAuth = mountFinanceReadOnly(app, process.env.NODE_ENV === 'test' ? mysqlSelectExecutor(operationalPool) : undefined, operationalSessions, createFinanceTransactionRepository());
 
 const getAdminUser = createAdminSessionAccess(operationalSessions.identity);
+// Daily outlet audit for the Auditor role.
+app.use('/api/audit', createAuditRouter(operationalSessions.identity));
 
 const publicUser = (user: any) => ({
   id: user.id,

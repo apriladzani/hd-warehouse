@@ -1083,7 +1083,7 @@ export async function getAccountOutlets(userId: number): Promise<UserOutlet[]> {
   return getUserOutlets(userId);
 }
 
-const MANAGED_ROLES = new Set(['ADMIN', 'WAREHOUSE', 'FINANCE', 'OUTLET']);
+const MANAGED_ROLES = new Set(['ADMIN', 'WAREHOUSE', 'FINANCE', 'AUDITOR', 'OUTLET']);
 function validateManagedRole(role: unknown): string {
   const normalized = String(role || '').toUpperCase();
   if (!MANAGED_ROLES.has(normalized)) throw new Error('Role pengguna tidak valid');

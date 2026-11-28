@@ -1,0 +1,113 @@
+// Daily outlet audit: the checklist, the grades and how a report is scored.
+// Pure, so the frontend form and the backend validation use the same list.
+
+export type AuditGrade = 'A' | 'B' | 'C' | 'D';
+export type AuditShift = 'PAGI' | 'SIANG' | 'MALAM';
+export type AuditResult = 'SIAP_BUKA' | 'PERLU_DIBERSIHKAN' | 'PERALATAN_RUSAK';
+
+export const AUDIT_SECTIONS: { code: string; title: string; items: string[] }[] = [
+  { code: 'A', title: 'Peralatan Goreng', items: [
+    'Wajan / Deep Fryer bersih, tidak berkerak',
+    'Minyak goreng bersih, tidak hitam / bau',
+    'Termometer berfungsi',
+    'Saringan / serok bersih',
+  ] },
+  { code: 'B', title: 'Peralatan Marinasi & Tepung', items: [
+    'Baskom / ember marinasi bersih & tertutup',
+    'Baskom tepung bersih, tidak lembab',
+    'Sendok / capit / penjepit lengkap & bersih',
+    'Timbangan berfungsi & bersih',
+  ] },
+  { code: 'C', title: 'Peralatan Saji & Kasir', items: [
+    'Nampan / tray bersih',
+    'Etalase / warmer bersih & hangat',
+    'Kemasan / dus / kertas minyak cukup',
+    'Saus, sambal, tisu, plastik lengkap',
+  ] },
+  { code: 'D', title: 'Kebersihan Area', items: [
+    'Lantai dapur kering, tidak licin / berminyak',
+    'Meja kerja bersih, bebas sisa tepung',
+    'Dinding & kompor bebas minyak',
+    'Tempat sampah tertutup & tidak penuh',
+    'Saluran air tidak mampet / bau',
+  ] },
+  { code: 'E', title: 'Peralatan Kebersihan Diri', items: [
+    'Sabun cuci tangan tersedia',
+    'Sarung tangan, apron, topi bucket bersih',
+    'Celemek / lap bersih tersedia',
+  ] },
+  { code: 'F', title: 'Kelengkapan Stok Peralatan', items: [
+    'Gas / tabung cukup',
+    'Stok plastik, tisu, sarung tangan cukup',
+    'Stok sabun & spons cuci cukup',
+    'Alat pemadam / P3K tersedia',
+  ] },
+];
+
+// Every point with a stable code: A1 … F4.
+export const AUDIT_ITEMS = AUDIT_SECTIONS.flatMap(section => section.items.map((label, index) => ({
+  code: `${section.code}${index + 1}`, section: section.code, sectionTitle: section.title, label,
+})));
+
+// A grade is a range; a point counts as the middle of its range when averaged.
+export const AUDIT_GRADES: Record<AuditGrade, { label: string; range: string; min: number; score: number }> = {
+  A: { label: 'Sangat Baik', range: '90–100', min: 90, score: 95 },
+  B: { label: 'Baik', range: '80–89', min: 80, score: 85 },
+  C: { label: 'Cukup', range: '60–79', min: 60, score: 70 },
+  D: { label: 'Buruk', range: '0–59', min: 0, score: 30 },
+};
+export const AUDIT_SHIFTS: Record<AuditShift, string> = { PAGI: 'Pagi', SIANG: 'Siang', MALAM: 'Malam' };
+export const AUDIT_RESULTS: Record<AuditResult, string> = { SIAP_BUKA: 'Siap Buka', PERLU_DIBERSIHKAN: 'Perlu Dibersihkan', PERALATAN_RUSAK: 'Ada Peralatan Rusak' };
+
+export const gradeOf = (score: number): AuditGrade => score >= 90 ? 'A' : score >= 80 ? 'B' : score >= 60 ? 'C' : 'D';
+// Status of the audit from its final grade.
+export const AUDIT_STATUS: Record<AuditGrade, string> = { A: 'Lulus', B: 'Lulus', C: 'Perlu Perbaikan', D: 'Tidak Lulus' };
+
+export function scoreAudit(grades: AuditGrade[]) {
+  const total = grades.reduce((sum, grade) => sum + AUDIT_GRADES[grade].score, 0);
+  const finalScore = grades.length ? Math.round((total / grades.length) * 100) / 100 : 0;
+  const grade = gradeOf(finalScore);
+  return { finalScore, grade, status: AUDIT_STATUS[grade] };
+}
+
+export type AuditDraft = {
+  outletId: number; auditDate: string; shift: AuditShift; officerName: string;
+  items: { code: string; grade: AuditGrade; note: string }[];
+  result: AuditResult; resultNotes: string; checkedBy: string; staffName: string;
+};
+
+export class AuditValidationError extends Error {}
+const text = (value: unknown, field: string, max: number, required: boolean) => {
+  const clean = typeof value === 'string' ? value.trim() : value == null ? '' : null;
+  if (clean === null || clean.length > max) throw new AuditValidationError(`${field} tidak valid (maksimal ${max} karakter).`);
+  if (required && !clean) throw new AuditValidationError(`${field} wajib diisi.`);
+  return clean;
+};
+
+// Checks a submitted report: every point graded once, known values only.
+export function validateAudit(input: any): AuditDraft {
+  const outletId = Number(input?.outletId);
+  if (!Number.isSafeInteger(outletId) || outletId <= 0) throw new AuditValidationError('Pilih outlet.');
+  const auditDate = String(input?.auditDate ?? '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(auditDate) || new Date(`${auditDate}T00:00:00Z`).toISOString().slice(0, 10) !== auditDate) throw new AuditValidationError('Tanggal audit tidak valid.');
+  const shift = String(input?.shift ?? '') as AuditShift;
+  if (!Object.hasOwn(AUDIT_SHIFTS, shift)) throw new AuditValidationError('Pilih shift Pagi, Siang, atau Malam.');
+  const result = String(input?.result ?? '') as AuditResult;
+  if (!Object.hasOwn(AUDIT_RESULTS, result)) throw new AuditValidationError('Pilih hasil audit.');
+  const given = new Map<string, any>();
+  for (const row of Array.isArray(input?.items) ? input.items : []) given.set(String(row?.code), row);
+  const items = AUDIT_ITEMS.map(item => {
+    const row = given.get(item.code);
+    const grade = String(row?.grade ?? '') as AuditGrade;
+    if (!Object.hasOwn(AUDIT_GRADES, grade)) throw new AuditValidationError(`Poin ${item.code} (${item.label}) belum diberi nilai.`);
+    return { code: item.code, grade, note: text(row?.note, `Catatan poin ${item.code}`, 500, false) };
+  });
+  if (given.size !== AUDIT_ITEMS.length || [...given.keys()].some(code => !AUDIT_ITEMS.some(item => item.code === code))) throw new AuditValidationError('Isi checklist tidak sesuai daftar poin audit.');
+  return {
+    outletId, auditDate, shift, items, result,
+    officerName: text(input?.officerName, 'Nama petugas', 120, true),
+    resultNotes: text(input?.resultNotes, 'Catatan / peralatan rusak', 2000, result === 'PERALATAN_RUSAK'),
+    checkedBy: text(input?.checkedBy, 'Diperiksa oleh', 120, true),
+    staffName: text(input?.staffName, 'Petugas', 120, true),
+  };
+}

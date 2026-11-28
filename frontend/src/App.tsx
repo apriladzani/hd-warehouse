@@ -3,6 +3,8 @@ import { User } from './types.ts';
 import { WarehouseDashboard } from './components/warehouse/WarehouseDashboard.tsx';
 import { FinanceAccessGate } from './components/warehouse/FinanceAccessGate.tsx';
 import { FinanceEntry } from './finance/FinanceEntry.tsx';
+import { AuditWorkspace } from './audit/AuditWorkspace.tsx';
+import './audit/audit.css';
 import { financePath, financePage, isFinancePath, type FinancePage } from './finance/model.ts';
 import './finance/finance.css';
 import { clearGoogleOutcome, readGoogleOutcome } from './lib/googleSignIn.ts';
@@ -30,7 +32,7 @@ const DEFAULT_USER: User = {
   role: 'OUTLET',
 };
 
-const roleBase = (role: string) => role === 'ADMIN' ? '/admin' : role === 'WAREHOUSE' || role === 'FINANCE' ? '/warehouse' : '/outlet';
+const roleBase = (role: string) => role === 'AUDITOR' ? '/auditor' : role === 'ADMIN' ? '/admin' : role === 'WAREHOUSE' || role === 'FINANCE' ? '/warehouse' : '/outlet';
 const normalizeRole = (role: string) => role.toUpperCase() === 'USER' ? 'OUTLET' : role.toUpperCase();
 const pagePath = (role: string, page: string) => {
   const base = roleBase(role);
@@ -39,6 +41,7 @@ const pagePath = (role: string, page: string) => {
     return `${base}/${paths[page] || 'dashboard'}`;
   }
   if (role === 'FINANCE') return `${base}/finance`;
+  if (role === 'AUDITOR') return `${base}/${page === 'audit-form' ? 'form' : page === 'history' ? 'riwayat' : 'dashboard'}`;
   if (role === 'WAREHOUSE' && page === 'finance') return `${base}/finance`;
   if (page === 'dashboard') return `${base}/dashboard`;
   if (role === 'WAREHOUSE') {
@@ -81,6 +84,7 @@ const tabForPath = (pathname: string, role: string) => {
     return 'dashboard';
   }
   if (role === 'FINANCE') return 'finance';
+  if (role === 'AUDITOR') return pathname === '/auditor/form' ? 'audit-form' : pathname.startsWith('/auditor/riwayat') ? 'history' : 'dashboard';
   if (role === 'WAREHOUSE' && isFinancePath(pathname)) return 'finance';
   if (pathname.endsWith('/dashboard')) return 'dashboard';
   if (role === 'WAREHOUSE') {
@@ -138,6 +142,8 @@ export default function App() {
     ? isFinancePath(canonicalPath) || /^\/warehouse\/(?:dashboard|inventory(?:\/(?:stock-opname|vendors|katalog))?|request(?:\/\d+)?|riwayat)$/.test(canonicalPath)
     : routeRole === 'FINANCE'
       ? isFinancePath(canonicalPath)
+    : routeRole === 'AUDITOR'
+      ? /^\/auditor\/(?:dashboard|form|riwayat(?:\/\d+)?)$/.test(canonicalPath)
       : /^\/outlet\/(?:dashboard|request|riwayat)$/.test(canonicalPath);
 
   useEffect(() => {
@@ -220,6 +226,7 @@ export default function App() {
   const isWarehouse = currentUser.role === 'WAREHOUSE';
   const isFinance = currentUser.role === 'FINANCE';
   const isAdmin = currentUser.role === 'ADMIN';
+  const isAuditor = currentUser.role === 'AUDITOR';
 
   const activeTab = tabForPath(canonicalPath, currentUser.role);
   const navigatePage = (page: string) => navigateTo(pagePath(currentUser.role, page));
@@ -236,7 +243,7 @@ export default function App() {
         onLogout={handleLogout}
       >
         {/* User Screens */}
-        {!isWarehouse && !isFinance && (
+        {!isWarehouse && !isFinance && !isAuditor && (
           <>
             {activeTab === 'dashboard' && (
               <UserDashboard
@@ -266,6 +273,7 @@ export default function App() {
           </>
         )}
         {isFinance && activeTab === 'finance' && <FinanceEntry currentUser={currentUser} onBack={() => navigatePage('dashboard')} pathname={canonicalPath} />}
+        {isAuditor && <AuditWorkspace currentUser={currentUser} activeTab={activeTab} pathname={canonicalPath} onNavigatePath={(path) => navigateTo(path)} />}
         {isAdmin && <AdminWorkspace currentUser={currentUser} activeTab={activeTab} pathname={canonicalPath} onNavigate={navigatePage} onNavigatePath={(path) => navigateTo(path)} />}
       </Navbar>
   );

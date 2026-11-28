@@ -283,7 +283,7 @@ function UserManagementPanel({ users, outlets, headers, currentUserId, onRefresh
 }
 
 function RoleOptions() {
-  return <>{[['ADMIN', 'Admin'], ['WAREHOUSE', 'Warehouse'], ['FINANCE', 'Finance'], ['OUTLET', 'Outlet']].map(([value, label]) => <option value={value} key={value}>{label}</option>)}</>;
+  return <>{[['ADMIN', 'Admin'], ['WAREHOUSE', 'Warehouse'], ['FINANCE', 'Finance'], ['AUDITOR', 'Auditor'], ['OUTLET', 'Outlet']].map(([value, label]) => <option value={value} key={value}>{label}</option>)}</>;
 }
 
 function OutletOptions({ outlets }: { outlets: Outlet[] }) {

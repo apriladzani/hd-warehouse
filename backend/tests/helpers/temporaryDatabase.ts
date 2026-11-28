@@ -4,6 +4,8 @@ import { MILLISECOND_COLUMN_DEFINITION, MILLISECOND_TIMESTAMP_TABLES } from '../
 import { PASSWORD_RESET_COLUMNS, PURCHASE_CANCELLATION_COLUMNS, REQUEST_CANCELLATION_COLUMNS, USER_OUTLET_COLUMNS } from '../../src/db/repository.ts';
 import { FINANCE_ACCOUNT_COLUMNS, FINANCE_TRANSACTION_AUDIT_COLUMNS, FINANCE_TRANSACTION_COLUMNS, seedFinanceAccounts } from '../../src/finance/transactionRepository.ts';
 import { HDATTENDANCE_OUTLET_MAPPING_COLUMNS, HDATTENDANCE_RECORD_COLUMNS, HDATTENDANCE_SYNC_RUN_COLUMNS } from '../../src/finance/hdAttendanceSync.ts';
+import { AUDIT_ITEM_COLUMNS, AUDIT_REPORT_COLUMNS } from '../../src/audit/auditRepository.ts';
+import { FINANCE_OUTLET_MERGE_COLUMNS } from '../../src/finance/outletMerge.ts';
 import { HDOUTLET_EXPENSE_MAPPING_COLUMNS, HDOUTLET_OUTLET_MAPPING_COLUMNS, HDOUTLET_REPORT_COLUMNS, HDOUTLET_SYNC_RUN_COLUMNS, seedExpenseMappings } from '../../src/finance/hdOutletSync.ts';
 
 // Runs a test against the configured MySQL server without touching its data:
@@ -40,7 +42,8 @@ export async function withTemporaryDatabase(run: (connection: any) => Promise<vo
     await connection.query(`CREATE TEMPORARY TABLE finance_transaction_audits (${FINANCE_TRANSACTION_AUDIT_COLUMNS}) ENGINE=InnoDB`);
     for (const [table, columns] of [['hdoutlet_outlet_mappings', HDOUTLET_OUTLET_MAPPING_COLUMNS], ['hdoutlet_expense_mappings', HDOUTLET_EXPENSE_MAPPING_COLUMNS],
       ['hdoutlet_reports', HDOUTLET_REPORT_COLUMNS], ['hdoutlet_sync_runs', HDOUTLET_SYNC_RUN_COLUMNS],
-      ['hdattendance_outlet_mappings', HDATTENDANCE_OUTLET_MAPPING_COLUMNS], ['hdattendance_records', HDATTENDANCE_RECORD_COLUMNS], ['hdattendance_sync_runs', HDATTENDANCE_SYNC_RUN_COLUMNS]]) await connection.query(`CREATE TEMPORARY TABLE ${table} (${columns}) ENGINE=InnoDB`);
+      ['hdattendance_outlet_mappings', HDATTENDANCE_OUTLET_MAPPING_COLUMNS], ['hdattendance_records', HDATTENDANCE_RECORD_COLUMNS], ['hdattendance_sync_runs', HDATTENDANCE_SYNC_RUN_COLUMNS],
+      ['audit_reports', AUDIT_REPORT_COLUMNS], ['audit_report_items', AUDIT_ITEM_COLUMNS], ['finance_outlet_merges', FINANCE_OUTLET_MERGE_COLUMNS]]) await connection.query(`CREATE TEMPORARY TABLE ${table} (${columns}) ENGINE=InnoDB`);
     // The ensure*Schema functions seed once per process; every temporary database needs its own seed.
     await seedFinanceAccounts(connection);
     await seedExpenseMappings(connection);
