@@ -44,10 +44,39 @@ export const AUDIT_SECTIONS: { code: string; title: string; items: string[] }[] 
   ] },
 ];
 
-// Every point with a stable code: A1 … F4.
-export const AUDIT_ITEMS = AUDIT_SECTIONS.flatMap(section => section.items.map((label, index) => ({
+// A checklist format: categories in order, each with its points in order.
+// The default format is the Point Checking list above; Auditors can make others.
+export type AuditSection = { code: string; title: string; items: string[] };
+export type AuditItem = { code: string; section: string; sectionTitle: string; label: string };
+// Every point with a code from its position: A1 … F4.
+export const itemsOf = (sections: AuditSection[]): AuditItem[] => sections.flatMap(section => section.items.map((label, index) => ({
   code: `${section.code}${index + 1}`, section: section.code, sectionTitle: section.title, label,
 })));
+export const AUDIT_ITEMS = itemsOf(AUDIT_SECTIONS);
+export const DEFAULT_FORMAT_NAME = 'Point Checking Harian Outlet';
+const SECTION_CODES = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+
+// Checks a format sent by the editor and gives each category its letter by
+// position (first category A, second B …).
+export function validateFormat(input: any): { name: string; description: string; sections: AuditSection[] } {
+  const name = typeof input?.name === 'string' ? input.name.trim() : '';
+  if (!name || name.length > 150) throw new AuditValidationError('Nama format wajib diisi (maksimal 150 karakter).');
+  const description = typeof input?.description === 'string' ? input.description.trim() : '';
+  if (description.length > 500) throw new AuditValidationError('Keterangan format maksimal 500 karakter.');
+  const raw = Array.isArray(input?.sections) ? input.sections : [];
+  if (!raw.length) throw new AuditValidationError('Format harus punya minimal satu kategori.');
+  if (raw.length > SECTION_CODES.length) throw new AuditValidationError(`Format maksimal ${SECTION_CODES.length} kategori.`);
+  const sections = raw.map((section: any, index: number) => {
+    const title = typeof section?.title === 'string' ? section.title.trim() : '';
+    if (!title || title.length > 150) throw new AuditValidationError(`Judul kategori ${index + 1} wajib diisi (maksimal 150 karakter).`);
+    const items = (Array.isArray(section?.items) ? section.items : []).map((item: unknown) => typeof item === 'string' ? item.trim() : '');
+    if (!items.length) throw new AuditValidationError(`Kategori "${title}" harus punya minimal satu poin pemeriksaan.`);
+    if (items.length > 99) throw new AuditValidationError(`Kategori "${title}" maksimal 99 poin.`);
+    items.forEach((item: string, i: number) => { if (!item || item.length > 255) throw new AuditValidationError(`Poin ${i + 1} di kategori "${title}" wajib diisi (maksimal 255 karakter).`); });
+    return { code: SECTION_CODES[index], title, items };
+  });
+  return { name, description, sections };
+}
 
 // A grade is a range; a point counts as the middle of its range when averaged.
 export const AUDIT_GRADES: Record<AuditGrade, { label: string; range: string; min: number; score: number }> = {
@@ -84,8 +113,9 @@ const text = (value: unknown, field: string, max: number, required: boolean) => 
   return clean;
 };
 
-// Checks a submitted report: every point graded once, known values only.
-export function validateAudit(input: any): AuditDraft {
+// Checks a submitted report against the points of its format: every point
+// graded once, known values only.
+export function validateAudit(input: any, points: { code: string; label: string }[] = AUDIT_ITEMS): AuditDraft {
   const outletId = Number(input?.outletId);
   if (!Number.isSafeInteger(outletId) || outletId <= 0) throw new AuditValidationError('Pilih outlet.');
   const auditDate = String(input?.auditDate ?? '');
@@ -96,13 +126,13 @@ export function validateAudit(input: any): AuditDraft {
   if (!Object.hasOwn(AUDIT_RESULTS, result)) throw new AuditValidationError('Pilih hasil audit.');
   const given = new Map<string, any>();
   for (const row of Array.isArray(input?.items) ? input.items : []) given.set(String(row?.code), row);
-  const items = AUDIT_ITEMS.map(item => {
+  const items = points.map(item => {
     const row = given.get(item.code);
     const grade = String(row?.grade ?? '') as AuditGrade;
     if (!Object.hasOwn(AUDIT_GRADES, grade)) throw new AuditValidationError(`Poin ${item.code} (${item.label}) belum diberi nilai.`);
     return { code: item.code, grade, note: text(row?.note, `Catatan poin ${item.code}`, 500, false) };
   });
-  if (given.size !== AUDIT_ITEMS.length || [...given.keys()].some(code => !AUDIT_ITEMS.some(item => item.code === code))) throw new AuditValidationError('Isi checklist tidak sesuai daftar poin audit.');
+  if (given.size !== points.length || [...given.keys()].some(code => !points.some(item => item.code === code))) throw new AuditValidationError('Isi checklist tidak sesuai daftar poin audit.');
   return {
     outletId, auditDate, shift, items, result,
     officerName: text(input?.officerName, 'Nama petugas', 120, true),

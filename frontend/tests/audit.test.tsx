@@ -3,8 +3,10 @@ import { test } from 'node:test';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Navbar } from '../src/components/common/Navbar.tsx';
-import { AuditDetail, AuditWorkspace, RankingTable, TrendChart, compareRankings, previousMonth, type AuditReport, type RankRow } from '../src/audit/AuditWorkspace.tsx';
-import { AUDIT_ITEMS, AUDIT_SECTIONS, scoreAudit, validateAudit, AuditValidationError } from '../../backend/src/audit/checklist.ts';
+import { AuditDetail, AuditForm, ChangeLog, RankingTable, TrendChart, compareRankings, previousMonth, sectionsOfReport, type AuditReport, type RankRow } from '../src/audit/AuditWorkspace.tsx';
+import { FormatEditor } from '../src/audit/AuditFormats.tsx';
+import { AuditReportSheet } from '../src/audit/PrintableAuditReport.tsx';
+import { AUDIT_ITEMS, AUDIT_SECTIONS, itemsOf, scoreAudit, validateAudit, validateFormat, AuditValidationError } from '../../backend/src/audit/checklist.ts';
 
 const auditor = { id: 12, name: 'Auditor Satu', email: 'auditor@fixture.invalid', role: 'AUDITOR' as const };
 
@@ -29,15 +31,15 @@ test('validation: every point graded, broken equipment needs a note', () => {
   assert.throws(() => validateAudit({ ...base, auditDate: '2026-02-30' }), /Tanggal/);
 });
 
-test('sidebar: the Auditor sees only Dashboard Auditor, Form Audit and Riwayat Audit', () => {
+test('sidebar: the Auditor sees only Dashboard Auditor, Form Audit, Riwayat Audit and Format Checklist', () => {
   const html = renderToStaticMarkup(<Navbar currentUser={auditor} activeNav="audit-form" onNavigate={() => {}} onLogout={() => {}}>x</Navbar>);
-  for (const id of ['nav-dashboard', 'nav-audit-form', 'nav-history']) assert.ok(html.includes(`id="${id}"`), id);
+  for (const id of ['nav-dashboard', 'nav-audit-form', 'nav-history', 'nav-audit-formats']) assert.ok(html.includes(`id="${id}"`), id);
   for (const text of ['Dashboard Auditor', 'Form Audit', 'Riwayat Audit', 'Auditor']) assert.ok(html.includes(text), text);
   for (const other of ['nav-inventory', 'nav-requests', 'nav-finance', 'nav-users', 'nav-finance-dashboard']) assert.ok(!html.includes(`id="${other}"`), other);
 });
 
 test('form: every point has A–D and a note, identity and result fields are there', () => {
-  const html = renderToStaticMarkup(<AuditWorkspace currentUser={auditor} activeTab="audit-form" pathname="/auditor/form" onNavigatePath={() => {}} />);
+  const html = renderToStaticMarkup(<AuditForm currentUser={auditor} sections={AUDIT_SECTIONS} outlets={[{ id: 3, name: 'Cisalak' }]} onSaved={() => {}} />);
   assert.equal((html.match(/type="radio" name="grade-/g) ?? []).length, 24 * 4);
   assert.equal((html.match(/aria-label="Catatan [A-F]\d"/g) ?? []).length, 24);
   for (const text of ['Outlet *', 'Tanggal *', 'Shift *', 'Nama petugas *', 'Siap Buka', 'Perlu Dibersihkan', 'Ada Peralatan Rusak', 'Catatan / peralatan rusak', 'Diperiksa oleh *', 'Petugas *', 'value="Auditor Satu"', 'Wajan / Deep Fryer bersih, tidak berkerak', 'Alat pemadam / P3K tersedia', '0/24']) assert.ok(html.includes(text), text);
@@ -63,8 +65,44 @@ test('ranking comparison: rank in both periods, new and missing outlets', () => 
 test('detail: every point with its grade, score and note, the final score and the result', () => {
   const report: AuditReport = { id: 1, outletId: 3, outletName: 'Cisalak', auditDate: '2026-11-20', shift: 'PAGI', officerName: 'Rina', result: 'PERALATAN_RUSAK', resultLabel: 'Ada Peralatan Rusak',
     resultNotes: 'Termometer mati', checkedBy: 'Auditor Satu', staffName: 'Rina', finalScore: 83.54, grade: 'B', status: 'Lulus', auditorName: 'Auditor Satu', createdAt: '2026-11-20T03:00:00Z',
-    items: AUDIT_ITEMS.map(i => ({ code: i.code, section: i.section, label: i.label, grade: i.code === 'A3' ? 'D' : 'B', score: i.code === 'A3' ? 30 : 85, note: i.code === 'A3' ? 'Termometer mati' : '' })) };
+    items: AUDIT_ITEMS.map(i => ({ code: i.code, section: i.section, sectionTitle: i.sectionTitle, label: i.label, grade: i.code === 'A3' ? 'D' : 'B', score: i.code === 'A3' ? 30 : 85, note: i.code === 'A3' ? 'Termometer mati' : '' })) };
   const html = renderToStaticMarkup(<AuditDetail report={report} />);
   assert.equal((html.match(/<th scope="row">[A-F]\d<\/th>/g) ?? []).length, 24);
   for (const text of ['Cisalak', 'Pagi', '83,54', 'Lulus', 'Ada Peralatan Rusak', 'Termometer mati', 'Termometer berfungsi', 'Buruk', 'Auditor Satu']) assert.ok(html.includes(text), text);
+});
+
+const sample = (): AuditReport => ({ id: 7, outletId: 3, outletName: 'Cisalak', auditDate: '2026-11-20', shift: 'SIANG', officerName: 'Rina', result: 'PERALATAN_RUSAK', resultLabel: 'Ada Peralatan Rusak',
+  resultNotes: 'Termometer mati', checkedBy: 'Auditor Satu', staffName: 'Rina', finalScore: 83.54, grade: 'B', status: 'Lulus', auditorName: 'Auditor Satu', createdAt: '2026-11-20T03:00:00Z', formatName: 'Point Checking Harian Outlet',
+  items: AUDIT_ITEMS.map(i => ({ code: i.code, section: i.section, sectionTitle: i.sectionTitle, label: i.label, grade: i.code === 'A3' ? 'D' : 'B', score: i.code === 'A3' ? 30 : 85, note: i.code === 'A3' ? 'Termometer mati' : '' })),
+  changes: [{ id: 2, action: 'UPDATE', actorName: 'Auditor Dua', changedAt: '2026-11-21T02:00:00Z', summary: 'Diubah: Hasil · nilai 80 (B) → 83.54 (B)' }, { id: 1, action: 'CREATE', actorName: 'Auditor Satu', changedAt: '2026-11-20T03:00:00Z', summary: 'Laporan dibuat' }] });
+
+test('cetak A4: identity, every checklist point A–F with its mark and note, score, result and signatures', () => {
+  const html = renderToStaticMarkup(<AuditReportSheet report={sample()} appName="HD Hub" printedAt={new Date('2026-11-22T03:00:00Z')} />);
+  assert.equal((html.match(/class="pa-section"/g) ?? []).length, 6, 'categories A–F');
+  assert.equal((html.match(/<td class="pa-mark">✓<\/td>/g) ?? []).length, 24, 'one mark per point');
+  for (const text of ['POINT CHECKING', 'HD Hub', 'AUD-00007', 'Cisalak', 'Nama petugas', 'Rina', 'A. Peralatan Goreng', 'F. Kelengkapan Stok Peralatan', 'Alat pemadam / P3K tersedia', 'Termometer mati', '83,54', 'Grade <b>B</b>', 'Ada Peralatan Rusak', 'Diperiksa Oleh', 'Petugas', 'Auditor Satu']) assert.ok(html.includes(text), text);
+  assert.match(html, /<span class="pa-box">✓<\/span>Siang/, 'shift ticked');
+  assert.match(html, /<span class="pa-box">✓<\/span>Ada Peralatan Rusak/, 'result ticked');
+  assert.ok(!html.includes('hd-sidebar') && !html.includes('<button'), 'no app chrome on the sheet');
+});
+
+test('edit form: prefilled from the saved report on its own points', () => {
+  const report = sample();
+  const html = renderToStaticMarkup(<AuditForm currentUser={auditor} sections={sectionsOfReport(report.items!)} outlets={[]} report={report} onSaved={() => {}} onCancel={() => {}} />);
+  for (const text of ['Edit Laporan Audit', 'Simpan perubahan', 'value="Rina"', 'Termometer mati', 'Cisalak (nonaktif)', '24/24']) assert.ok(html.includes(text), text);
+  assert.equal((html.match(/checked=""/g) ?? []).length, 24 + 1, 'every grade and the result are chosen');
+});
+
+test('change log: who changed what and when', () => {
+  const html = renderToStaticMarkup(<ChangeLog changes={sample().changes!} />);
+  for (const text of ['Diubah', 'Auditor Dua', 'nilai 80 (B) → 83.54 (B)', 'Dibuat', 'Auditor Satu']) assert.ok(html.includes(text), text);
+});
+
+test('format: validation gives letters by position; editor shows categories, points and their order controls', () => {
+  const format = validateFormat({ name: ' Audit Singkat ', sections: [{ title: 'Kasir', items: ['Uang kembalian'] }, { title: 'Dapur', items: ['Kompor', 'Lantai'] }] });
+  assert.deepEqual([format.name, format.sections.map(s => s.code), itemsOf(format.sections).map(i => i.code)], ['Audit Singkat', ['A', 'B'], ['A1', 'B1', 'B2']]);
+  assert.throws(() => validateFormat({ name: 'x', sections: [{ title: 'Dapur', items: ['  '] }] }), AuditValidationError);
+  assert.throws(() => validateFormat({ name: 'x', sections: [] }), AuditValidationError);
+  const html = renderToStaticMarkup(<FormatEditor draft={{ id: 1, name: 'Audit Singkat', description: '', sections: [{ title: 'Kasir', items: ['Uang kembalian'] }, { title: 'Dapur', items: ['Kompor', 'Lantai'] }] }} onChange={() => {}} onSave={() => {}} onCancel={() => {}} saving={false} error="" usedBy={3} />);
+  for (const text of ['sudah dipakai 3 laporan', 'Judul kategori A', 'Judul kategori B', 'Poin B2', 'Naikkan kategori B', 'Turunkan poin B1', 'Tambah poin', 'Tambah kategori', 'Simpan format']) assert.ok(html.includes(text), text);
 });

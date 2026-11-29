@@ -1675,7 +1675,7 @@ test('auditor: only the Auditor role reaches the audit, a full checklist is scor
     assert.equal((await auditor.call('GET', '/api/finance/v2/accounts')).status, 403, 'auditor is not finance');
 
     const meta = (await auditor.call('GET', '/api/audit/meta')).body;
-    assert.deepEqual([meta.sections.length, meta.sections.flatMap((s: any) => s.items).length, meta.outlets.map((o: any) => o.name)], [6, 24, ['Aboh', 'Cisalak', 'Smoke Outlet']]);
+    assert.deepEqual([meta.format.sections.length, meta.format.sections.flatMap((s: any) => s.items).length, meta.outlets.map((o: any) => o.name)], [6, 24, ['Aboh', 'Cisalak', 'Smoke Outlet']]);
 
     // 4 A (95) + 8 B (85) + 5 C (70) + 7 B ... A1-A4 = A, D1-D5 = C, the rest B: (4×95 + 15×85 + 5×70) / 24 = 83.54
     const saved = await auditor.call('POST', '/api/audit/reports', fullAudit());
@@ -1706,5 +1706,79 @@ test('auditor: only the Auditor role reaches the audit, a full checklist is scor
     assert.deepEqual(period.map((r: any) => [r.rank, r.outletName]), [[1, 'Aboh']], 'ranking by period');
     const [[outletRow]] = await connection.query('SELECT COUNT(*) AS n FROM outlets');
     assert.equal(Number(outletRow.n), 3, 'existing data untouched');
+  });
+});
+
+test('auditor CRUD: formats are managed without touching old reports; reports are edited, re-scored, logged and deleted', async () => {
+  await withApi(async ({ connection, base, warehouse }) => {
+    await connection.query("INSERT INTO outlets (id, outlet_code, outlet_name, is_active) VALUES (3, 'CSL', 'Cisalak', 1)");
+    await connection.query("INSERT INTO users (id, name, username, email, password, role, is_active) VALUES (12, 'Auditor Smoke', 'smoke-auditor', 'auditor@smoke.test', 'auditor-pass', 'AUDITOR', 1)");
+    const auditor = client(base);
+    assert.equal((await auditor.call('POST', '/api/auth/login', { email: 'auditor@smoke.test', password: 'auditor-pass' })).status, 200);
+    const send = (method: string, path: string, body?: unknown) => fetch(`${base}/api/audit${path}`, { method, body: body === undefined ? undefined : JSON.stringify(body),
+      headers: { 'content-type': 'application/json', cookie: [...auditor.cookies].map(([k, v]) => `${k}=${v}`).join('; ') } }).then(async r => ({ status: r.status, body: await r.json() }));
+
+    // The Point Checking list is there as the active format.
+    let formats = (await send('GET', '/formats')).body.formats;
+    assert.deepEqual(formats.map((f: any) => [f.name, f.isActive, f.itemCount]), [['Point Checking Harian Outlet', true, 24]]);
+    const pointChecking = formats[0];
+    assert.equal((await warehouse.call('GET', '/api/audit/formats')).status, 403, 'other roles cannot manage formats');
+
+    const saved = await send('POST', '/reports', fullAudit());
+    assert.equal(saved.status, 201, JSON.stringify(saved.body));
+    const id = saved.body.report.id;
+    assert.deepEqual([saved.body.report.formatName, saved.body.report.items[0].sectionTitle, saved.body.report.changes.map((c: any) => c.action)], ['Point Checking Harian Outlet', 'Peralatan Goreng', ['CREATE']]);
+
+    // Create, validate, update, reorder and activate a format.
+    assert.equal((await send('POST', '/formats', { name: '', sections: [] })).status, 400);
+    assert.equal((await send('POST', '/formats', { name: 'Kosong', sections: [{ title: 'Dapur', items: [] }] })).status, 400, 'a category needs points');
+    const created = await send('POST', '/formats', { name: 'Audit Singkat', sections: [{ title: 'Dapur', items: ['Kompor bersih', 'Lantai kering'] }, { title: 'Kasir', items: ['Uang kembalian cukup'] }] });
+    assert.deepEqual([created.status, created.body.format.isActive, created.body.format.sections.map((s: any) => s.code)], [201, false, ['A', 'B']]);
+    const short = created.body.format.id;
+    const reordered = await send('PUT', `/formats/${short}`, { name: 'Audit Singkat v2', sections: [{ title: 'Kasir', items: ['Uang kembalian cukup'] }, { title: 'Dapur', items: ['Lantai kering', 'Kompor bersih', 'Exhaust bersih'] }] });
+    assert.deepEqual([reordered.status, reordered.body.format.name, reordered.body.format.sections.map((s: any) => `${s.code}:${s.title}:${s.items.length}`)], [200, 'Audit Singkat v2', ['A:Kasir:1', 'B:Dapur:3']]);
+    assert.equal((await send('POST', `/formats/${short}/activate`)).status, 200);
+    formats = (await send('GET', '/formats')).body.formats;
+    assert.deepEqual(formats.filter((f: any) => f.isActive).map((f: any) => f.id), [short], 'one active format');
+    assert.equal((await send('GET', '/meta')).body.format.name, 'Audit Singkat v2', 'the form fills the active format');
+
+    // The old report keeps the points it was filled with.
+    let report = (await send('GET', `/reports/${id}`)).body.report;
+    assert.deepEqual([report.items.length, report.items[0].label, report.formatName], [24, 'Wajan / Deep Fryer bersih, tidak berkerak', 'Point Checking Harian Outlet']);
+    // A new report follows the active format.
+    const shortReport = await send('POST', '/reports', { ...fullAudit({ shift: 'MALAM' }), items: [{ code: 'A1', grade: 'A' }, { code: 'B1', grade: 'B' }, { code: 'B2', grade: 'C' }, { code: 'B3', grade: 'A' }] });
+    assert.deepEqual([shortReport.status, shortReport.body.report.items.length, shortReport.body.report.finalScore], [201, 4, 86.25]);
+
+    // Formats in use or active cannot be deleted; an unused one can.
+    assert.equal((await send('DELETE', `/formats/${pointChecking.id}`)).status, 409, 'used by reports');
+    assert.equal((await send('DELETE', `/formats/${short}`)).status, 409, 'active and used');
+    const spare = (await send('POST', '/formats', { name: 'Cadangan', sections: [{ title: 'X', items: ['Y'] }] })).body.format.id;
+    assert.equal((await send('DELETE', `/formats/${spare}`)).status, 200);
+    assert.equal((await send('GET', `/formats/${spare}`)).status, 404);
+
+    // Edit a report: grades, notes, result and info; score and grade follow; the change is logged.
+    const edited = fullAudit({ officerName: 'Rina S', result: 'PERLU_DIBERSIHKAN', resultNotes: 'Lantai perlu dipel' }, () => 'A');
+    edited.items[0].note = 'Sudah bersih';
+    const updated = await send('PUT', `/reports/${id}`, edited);
+    assert.equal(updated.status, 200, JSON.stringify(updated.body));
+    assert.deepEqual([updated.body.report.finalScore, updated.body.report.grade, updated.body.report.status, updated.body.report.officerName, updated.body.report.result, updated.body.report.updatedByName],
+      [95, 'A', 'Lulus', 'Rina S', 'PERLU_DIBERSIHKAN', 'Auditor Smoke']);
+    assert.equal(updated.body.report.items[0].note, 'Sudah bersih');
+    const change = updated.body.report.changes[0];
+    assert.deepEqual([change.action, change.actorName], ['UPDATE', 'Auditor Smoke']);
+    assert.match(change.summary, /Nama petugas.*Hasil.*poin checklist.*83\.54 \(B\) → 95 \(A\)/);
+    assert.equal((await send('PUT', `/reports/${id}`, fullAudit({ shift: 'MALAM' }))).status, 409, 'cannot move onto another report\'s outlet, day and shift');
+    const [[stored]] = await connection.query('SELECT r.final_score, i.grade FROM audit_report_items i JOIN audit_reports r ON r.id = i.report_id WHERE r.id = ? AND i.item_code = ?', [id, 'D1']);
+    assert.deepEqual([Number(stored.final_score), stored.grade], [95, 'A'], 'saved in the database');
+
+    // Delete with its points; the log keeps who did it.
+    assert.equal((await send('DELETE', `/reports/${id}`)).status, 200);
+    assert.equal((await send('GET', `/reports/${id}`)).status, 404);
+    const [[left]] = await connection.query('SELECT COUNT(*) AS n FROM audit_report_items WHERE report_id = ?', [id]);
+    assert.equal(Number(left.n), 0);
+    const [log] = await connection.query('SELECT action, actor_name FROM audit_report_changes WHERE report_id = ? ORDER BY id', [id]);
+    assert.deepEqual((log as any[]).map(r => r.action), ['CREATE', 'UPDATE', 'DELETE']);
+    assert.equal((await send('DELETE', `/reports/${id}`)).status, 404);
+    assert.equal((await warehouse.call('GET', `/api/audit/reports/${shortReport.body.report.id}`)).status, 403);
   });
 });

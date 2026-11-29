@@ -41,7 +41,7 @@ const pagePath = (role: string, page: string) => {
     return `${base}/${paths[page] || 'dashboard'}`;
   }
   if (role === 'FINANCE') return `${base}/finance`;
-  if (role === 'AUDITOR') return `${base}/${page === 'audit-form' ? 'form' : page === 'history' ? 'riwayat' : 'dashboard'}`;
+  if (role === 'AUDITOR') return `${base}/${page === 'audit-form' ? 'form' : page === 'history' ? 'riwayat' : page === 'audit-formats' ? 'format' : 'dashboard'}`;
   if (role === 'WAREHOUSE' && page === 'finance') return `${base}/finance`;
   if (page === 'dashboard') return `${base}/dashboard`;
   if (role === 'WAREHOUSE') {
@@ -84,7 +84,7 @@ const tabForPath = (pathname: string, role: string) => {
     return 'dashboard';
   }
   if (role === 'FINANCE') return 'finance';
-  if (role === 'AUDITOR') return pathname === '/auditor/form' ? 'audit-form' : pathname.startsWith('/auditor/riwayat') ? 'history' : 'dashboard';
+  if (role === 'AUDITOR') return pathname === '/auditor/form' ? 'audit-form' : pathname === '/auditor/format' ? 'audit-formats' : pathname.startsWith('/auditor/riwayat') ? 'history' : 'dashboard';
   if (role === 'WAREHOUSE' && isFinancePath(pathname)) return 'finance';
   if (pathname.endsWith('/dashboard')) return 'dashboard';
   if (role === 'WAREHOUSE') {
@@ -143,7 +143,7 @@ export default function App() {
     : routeRole === 'FINANCE'
       ? isFinancePath(canonicalPath)
     : routeRole === 'AUDITOR'
-      ? /^\/auditor\/(?:dashboard|form|riwayat(?:\/\d+)?)$/.test(canonicalPath)
+      ? /^\/auditor\/(?:dashboard|form|format|riwayat(?:\/\d+)?)$/.test(canonicalPath)
       : /^\/outlet\/(?:dashboard|request|riwayat)$/.test(canonicalPath);
 
   useEffect(() => {

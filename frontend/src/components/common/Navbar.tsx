@@ -32,7 +32,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentUser, activeNav, onNaviga
     : currentUser.role === 'FINANCE'
       ? financeItems
     : currentUser.role === 'AUDITOR'
-      ? [{ id: 'dashboard', label: 'Dashboard Auditor', icon: LayoutDashboard }, { id: 'audit-form', label: 'Form Audit', icon: ClipboardCheck }, { id: 'history', label: 'Riwayat Audit', icon: Clock3 }]
+      ? [{ id: 'dashboard', label: 'Dashboard Auditor', icon: LayoutDashboard }, { id: 'audit-form', label: 'Form Audit', icon: ClipboardCheck }, { id: 'history', label: 'Riwayat Audit', icon: Clock3 }, { id: 'audit-formats', label: 'Format Checklist', icon: Settings }]
       : [dashboard, { id: 'request', label: 'HD Request', icon: FileText }, history];
   const title = navItems.find((item) => item.id === activeNav)?.label || 'Dashboard';
   const initials = currentUser.name.split(' ').filter(Boolean).slice(0, 2).map((name) => name[0]).join('');
