@@ -21,6 +21,7 @@ type AdminOverview = {
   recentActivity: Array<{ id: string; type: string; reference: string; description: string; date: string; status: string }>;
 };
 
+export type ArchivedOutlet = { id: number; code: string; name: string; archivedAt: string; archivedBy: string | null; requestCount: number };
 type ManagedOutlet = Outlet & { assignedUsers: number; requestCount: number; users: Array<{ id: number; name: string; email: string; isActive: boolean }> };
 type FinanceSecurityStatus = { configured: boolean; updatedAt: string | null; updatedByName: string | null };
 
@@ -32,6 +33,7 @@ export const AdminWorkspace: React.FC<AdminWorkspaceProps> = ({ currentUser, act
   const [overview, setOverview] = useState<AdminOverview>(emptyOverview);
   const [users, setUsers] = useState<any[]>([]);
   const [outlets, setOutlets] = useState<ManagedOutlet[]>([]);
+  const [archivedOutlets, setArchivedOutlets] = useState<ArchivedOutlet[]>([]);
   const [monitoring, setMonitoring] = useState<any>(null);
   const [appConfig, setAppConfig] = useState<{ branding: BrandingConfig; system: SystemConfig } | null>(null);
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
@@ -85,6 +87,7 @@ export const AdminWorkspace: React.FC<AdminWorkspaceProps> = ({ currentUser, act
         const result = await load('/api/admin/outlets');
         if (result && !cancelled) {
           setOutlets(result.outlets || []);
+          setArchivedOutlets(result.archived || []);
           setUsers(result.assignments || []);
         }
       } else if (monitorType) {
@@ -161,7 +164,7 @@ export const AdminWorkspace: React.FC<AdminWorkspaceProps> = ({ currentUser, act
 
       {!loading && !error && activeTab === 'users' && <UserManagementPanel users={users} outlets={outlets} headers={headers} currentUserId={currentUser.id} onRefresh={() => setRefreshToken((value) => value + 1)} />}
 
-      {!loading && !error && activeTab === 'outlets' && <OutletManagementPanel outlets={outlets} headers={headers} onRefresh={() => setRefreshToken((value) => value + 1)} />}
+      {!loading && !error && activeTab === 'outlets' && <OutletManagementPanel outlets={outlets} archived={archivedOutlets} headers={headers} onRefresh={() => setRefreshToken((value) => value + 1)} />}
 
       {!loading && !error && activeTab === 'branding' && appConfig && <BrandingSettingsEditor branding={appConfig.branding} headers={headers} onSaved={(next) => { setAppConfig((old) => old ? { ...old, branding: next } : old); brandingContext.setConfig({ branding: next }); window.dispatchEvent(new Event('hd-config-updated')); }} />}
 
@@ -311,7 +314,7 @@ function UserOutletPicker({ outlets, form, keptInactive, onToggle, onDefault }: 
 
 type OutletDraft = { code: string; name: string; address: string; isActive: boolean };
 
-function OutletManagementPanel({ outlets, headers, onRefresh }: { outlets: ManagedOutlet[]; headers: Record<string, string>; onRefresh: () => void }) {
+function OutletManagementPanel({ outlets, archived, headers, onRefresh }: { outlets: ManagedOutlet[]; archived: ArchivedOutlet[]; headers: Record<string, string>; onRefresh: () => void }) {
   const [drafts, setDrafts] = useState<Record<number, OutletDraft>>({});
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('all');
@@ -322,8 +325,8 @@ function OutletManagementPanel({ outlets, headers, onRefresh }: { outlets: Manag
   const [feedback, setFeedback] = useState('');
   const [createForm, setCreateForm] = useState({ code: '', name: '', address: '' });
   const [deleting, setDeleting] = useState<ManagedOutlet | null>(null);
-  const [deleteBusy, setDeleteBusy] = useState(false);
-  const [deleteError, setDeleteError] = useState('');
+  const [showArchive, setShowArchive] = useState(false);
+  const [restoringId, setRestoringId] = useState<number | null>(null);
   const [revoking, setRevoking] = useState<{ outlet: ManagedOutlet; user: ManagedOutlet['users'][number] } | null>(null);
   const [revokeBusy, setRevokeBusy] = useState(false);
   const [revokeError, setRevokeError] = useState('');
@@ -356,15 +359,14 @@ function OutletManagementPanel({ outlets, headers, onRefresh }: { outlets: Manag
     } catch (reason) { setFeedback(reason instanceof Error ? reason.message : 'Gagal menambahkan outlet.'); }
     finally { setSavingNew(false); }
   };
-  const deleteOutlet = async (outlet: ManagedOutlet) => {
-    setDeleteBusy(true); setDeleteError(''); setFeedback('');
+  const restoreOutlet = async (outlet: ArchivedOutlet) => {
+    setRestoringId(outlet.id); setFeedback('');
     try {
-      const response = await fetch(`/api/admin/outlets/${outlet.id}`, { method: 'DELETE', headers });
-      const result = await response.json(); if (!response.ok) throw new Error(result.error || 'Gagal menghapus outlet.');
-      setFeedback(result.mode === 'deactivated' ? `Outlet ${outlet.name} dinonaktifkan karena memiliki riwayat transaksi.` : `Outlet ${outlet.name} berhasil dihapus.`);
-      setDeleting(null); onRefresh();
-    } catch (reason) { setDeleteError(reason instanceof Error ? reason.message : 'Gagal menghapus outlet.'); }
-    finally { setDeleteBusy(false); }
+      const response = await fetch(`/api/admin/outlets/${outlet.id}/restore`, { method: 'POST', headers });
+      const result = await response.json(); if (!response.ok) throw new Error(result.error || 'Gagal memulihkan outlet.');
+      setFeedback(`Outlet ${outlet.name} dipulihkan ke daftar (masih nonaktif; aktifkan lewat kolom Status bila buka lagi).`); onRefresh();
+    } catch (reason) { setFeedback(reason instanceof Error ? reason.message : 'Gagal memulihkan outlet.'); }
+    finally { setRestoringId(null); }
   };
   // Takes the account out of this outlet only; its requests stay as they are.
   const revokeUser = async () => {
@@ -379,7 +381,7 @@ function OutletManagementPanel({ outlets, headers, onRefresh }: { outlets: Manag
     finally { setRevokeBusy(false); }
   };
   return <section className="hd-surface overflow-hidden">
-    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] px-3 py-2.5 sm:px-4"><div><h2>Outlet Management</h2><p className="mt-0.5 text-[11px] text-[#64748B]">{outlets.length} outlet · outlet bertransaksi dipertahankan untuk riwayat.</p></div><button type="button" onClick={() => setShowCreate((value) => !value)} className="hd-button hd-button--primary"><Plus size={15} />Tambah Outlet</button></div>
+    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] px-3 py-2.5 sm:px-4"><div><h2>Outlet Management</h2><p className="mt-0.5 text-[11px] text-[#64748B]">{outlets.length} outlet · outlet tutup yang punya riwayat diarsipkan, bukan dihapus dari laporan.</p></div><button type="button" onClick={() => setShowCreate((value) => !value)} className="hd-button hd-button--primary"><Plus size={15} />Tambah Outlet</button></div>
     {showCreate && <form onSubmit={createOutlet} className="grid gap-2 border-b border-[#E2E8F0] bg-[#F8FAFC] p-3 sm:grid-cols-2 lg:grid-cols-4"><input required value={createForm.code} onChange={(event) => setCreateForm((old) => ({ ...old, code: event.target.value }))} placeholder="Kode outlet (OTL-001)" className="hd-input" /><input required value={createForm.name} onChange={(event) => setCreateForm((old) => ({ ...old, name: event.target.value }))} placeholder="Nama outlet" className="hd-input" /><input value={createForm.address} onChange={(event) => setCreateForm((old) => ({ ...old, address: event.target.value }))} placeholder="Alamat" className="hd-input" /><button disabled={savingNew} className="hd-button hd-button--primary">{savingNew ? 'Menyimpan…' : 'Simpan Outlet'}</button></form>}
     <div className="grid gap-2 border-b border-[#E2E8F0] p-3 sm:grid-cols-2"><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Cari kode, nama, atau alamat outlet" className="hd-input" /><select value={status} onChange={(event) => setStatus(event.target.value)} className="hd-input"><option value="all">Semua Status</option><option value="active">Aktif</option><option value="inactive">Nonaktif</option></select></div>
     {feedback && <p role="status" className="border-b border-[#E2E8F0] px-3 py-2 text-xs text-[#475569] sm:px-4">{feedback}</p>}
@@ -394,13 +396,19 @@ function OutletManagementPanel({ outlets, headers, onRefresh }: { outlets: Manag
         <td className="px-3"><button type="button" onClick={() => setExpandedId(expandedId === outlet.id ? null : outlet.id)} className="text-left text-xs font-semibold text-[#475569] hover:text-[#F0002B]">{outlet.assignedUsers} pengguna · {outlet.requestCount} request</button></td>
         <td className="px-3"><div className="flex gap-1">
           <button type="button" disabled={!changed || savingId === outlet.id} onClick={() => void saveOutlet(outlet)} className="hd-button hd-button--secondary">{savingId === outlet.id ? 'Menyimpan…' : 'Simpan'}</button>
-          {outlet.requestCount > 0 && !outlet.isActive
-            ? <button type="button" disabled className="hd-button hd-button--secondary" title="Outlet nonaktif yang punya riwayat transaksi tidak bisa dihapus permanen" aria-label={`Hapus ${outlet.name} tidak tersedia`}><Trash2 size={14} />Hapus</button>
-            : <button type="button" onClick={() => { setDeleteError(''); setDeleting(outlet); }} className="hd-button hd-button--secondary text-rose-700" aria-label={`Hapus ${outlet.name}`}><Trash2 size={14} />Hapus</button>}
+          <button type="button" onClick={() => setDeleting(outlet)} className="hd-button hd-button--secondary text-rose-700" aria-label={`Hapus ${outlet.name}`}><Trash2 size={14} />Hapus</button>
         </div></td>
       </tr>{expandedId === outlet.id && <tr><td colSpan={6} className="bg-[#F8FAFC] px-4 py-2.5"><p className="mb-1 text-[11px] font-semibold text-[#64748B]">Pengguna yang ditempatkan</p>{outlet.users.length ? <div className="flex flex-wrap gap-2">{outlet.users.map((user) => <span key={user.id} className="hd-badge inline-flex items-center gap-1.5">{user.name} · {user.email}{user.isActive ? '' : ' · Nonaktif'}<button type="button" onClick={() => { setRevokeError(''); setRevoking({ outlet, user }); }} className="rounded px-1 font-bold text-[#D80027] hover:bg-[#FEE2E2]" title={`Cabut ${user.name} dari ${outlet.name}`} aria-label={`Cabut ${user.name} dari ${outlet.name}`}>×</button></span>)}</div> : <span className="text-xs text-[#64748B]">Belum ada pengguna yang ditempatkan.</span>}</td></tr>}</React.Fragment>;
     })}</tbody></table></div> : <StateMessage>Tidak ada outlet yang cocok dengan filter.</StateMessage>}
-    {deleting && <DeleteOutletDialog outlet={deleting} busy={deleteBusy} error={deleteError} onCancel={() => setDeleting(null)} onConfirm={() => void deleteOutlet(deleting)} />}
+    {archived.length > 0 && <div className="border-t border-[#E2E8F0]">
+      <button type="button" onClick={() => setShowArchive((v) => !v)} aria-expanded={showArchive} className="w-full px-3 py-2.5 text-left text-xs font-semibold text-[#475569] hover:bg-[#F8FAFC] sm:px-4">{showArchive ? '▾' : '▸'} Arsip outlet tutup ({archived.length})</button>
+      {showArchive && <div className="overflow-x-auto"><table className="w-full min-w-[640px] text-left"><thead><tr>{['Kode', 'Nama Outlet', 'Request tersimpan', 'Diarsipkan', 'Aksi'].map((column) => <th key={column} className="px-3">{column}</th>)}</tr></thead><tbody>
+        {archived.map((outlet) => <tr key={outlet.id}><td className="px-3 text-xs">{outlet.code}</td><td className="px-3 text-xs font-semibold">{outlet.name}</td><td className="px-3 text-xs">{outlet.requestCount} request</td>
+          <td className="px-3 text-xs text-[#64748B]">{new Date(outlet.archivedAt).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', dateStyle: 'medium', timeStyle: 'short' })}{outlet.archivedBy ? ` · ${outlet.archivedBy}` : ''}</td>
+          <td className="px-3"><button type="button" disabled={restoringId === outlet.id} onClick={() => void restoreOutlet(outlet)} className="hd-button hd-button--secondary"><RotateCcw size={14} />{restoringId === outlet.id ? 'Memulihkan…' : 'Pulihkan'}</button></td></tr>)}
+      </tbody></table></div>}
+    </div>}
+    {deleting && <CloseOutletDialog outlet={deleting} headers={headers} onCancel={() => setDeleting(null)} onDone={(message) => { setDeleting(null); setFeedback(message); onRefresh(); }} />}
     {revoking && <div className="fixed inset-0 z-[110] grid place-items-center bg-slate-950/45 p-3" onMouseDown={(event) => { if (!revokeBusy && event.target === event.currentTarget) setRevoking(null); }}>
       <section role="alertdialog" aria-modal="true" aria-labelledby="revoke-outlet-user-title" className="hd-surface w-full max-w-md p-4 shadow-xl">
         <h2 id="revoke-outlet-user-title">Cabut pengguna dari outlet?</h2>
@@ -415,32 +423,73 @@ function OutletManagementPanel({ outlets, headers, onRefresh }: { outlets: Manag
   </section>;
 }
 
-// What will happen is decided by the server; the dialog says it up front from
-// the same facts, so the button never promises one thing and does another.
-export function deleteOutletPlan(outlet: Pick<ManagedOutlet, 'name' | 'requestCount' | 'assignedUsers' | 'isActive'>) {
-  if (outlet.requestCount > 0) return {
-    kind: 'deactivate' as const, confirm: 'Nonaktifkan outlet',
-    text: `Outlet ${outlet.name} punya ${outlet.requestCount} request, jadi tidak dihapus permanen. Outlet akan dinonaktifkan supaya riwayat request dan laporan keuangan per outlet tetap utuh.`,
-  };
-  if (outlet.assignedUsers > 0) return {
-    kind: 'blocked' as const, confirm: 'Hapus outlet',
-    text: `Masih ada ${outlet.assignedUsers} akun yang ditempatkan di outlet ${outlet.name}. Cabut dulu dengan tombol × di daftar pengguna outlet (klik jumlah pengguna) atau pindahkan di User Management, lalu hapus outlet ini.`,
-  };
-  return { kind: 'delete' as const, confirm: 'Hapus outlet', text: `Outlet ${outlet.name} belum pernah dipakai dan akan dihapus permanen.` };
+export type ClosingPreview = {
+  outlet: { id: number; name: string; isActive: boolean; archived: boolean };
+  users: { id: number; name: string; email: string }[];
+  requests: { id: number; requestCode: string; requestDate: string; status: string; totalAmount: number; requesterName: string; returnsStock: boolean; locked: string | null }[];
+};
+// What closing will do with the requests the admin ticked, said before the
+// button is pressed; the server does exactly this.
+export function closeOutletSummary(preview: ClosingPreview, selected: number[]) {
+  const chosen = preview.requests.filter((request) => selected.includes(request.id));
+  const kept = preview.requests.length - chosen.length;
+  const returning = chosen.filter((request) => request.returnsStock).length;
+  const lines = [
+    chosen.length ? `${chosen.length} request dihapus permanen${returning ? `; ${returning} di antaranya sudah di-approve, stoknya dikembalikan ke gudang dulu` : ''}.` : 'Tidak ada request yang dihapus.',
+    kept ? `${kept} request tetap tersimpan dengan nama outlet ${preview.outlet.name}; outlet diarsipkan (hilang dari daftar dan pilihan outlet, bisa dipulihkan).`
+      : `Outlet ${preview.outlet.name} tidak punya riwayat lagi dan dihapus permanen.`,
+  ];
+  if (preview.users.length) lines.push(`${preview.users.length} akun dicabut dari outlet ini (${preview.users.map((user) => user.name).join(', ')}); outlet lain yang dipegangnya tetap.`);
+  return { lines, archive: kept > 0, confirm: kept > 0 ? 'Tutup & arsipkan outlet' : 'Hapus outlet' };
 }
 
-function DeleteOutletDialog({ outlet, busy, error, onCancel, onConfirm }: { outlet: ManagedOutlet; busy: boolean; error: string; onCancel: () => void; onConfirm: () => void }) {
-  const plan = deleteOutletPlan(outlet);
+const REQUEST_STATUS_LABEL: Record<string, string> = { Pending: 'Menunggu', Approved: 'Disetujui', 'Partially Approved': 'Disetujui sebagian', Rejected: 'Ditolak', Cancelled: 'Dibatalkan' };
+function CloseOutletDialog({ outlet, headers, onCancel, onDone }: { outlet: ManagedOutlet; headers: Record<string, string>; onCancel: () => void; onDone: (message: string) => void }) {
+  const [preview, setPreview] = useState<ClosingPreview | null>(null);
+  const [selected, setSelected] = useState<number[]>([]);
+  const [busy, setBusy] = useState(false), [error, setError] = useState('');
+  useEffect(() => {
+    let active = true;
+    fetch(`/api/admin/outlets/${outlet.id}/close-preview`, { headers }).then(async (response) => { const body = await response.json(); if (!response.ok) throw new Error(body.error || 'Data outlet gagal dimuat.'); if (active) setPreview(body); })
+      .catch((reason) => { if (active) setError(reason instanceof Error ? reason.message : 'Data outlet gagal dimuat.'); });
+    return () => { active = false; };
+  }, [outlet.id]);
+  const selectable = preview?.requests.filter((request) => !request.locked) ?? [];
+  const allChosen = selectable.length > 0 && selectable.every((request) => selected.includes(request.id));
+  const toggle = (id: number) => setSelected((old) => old.includes(id) ? old.filter((x) => x !== id) : [...old, id]);
+  const summary = preview ? closeOutletSummary(preview, selected) : null;
+  const confirm = async () => {
+    setBusy(true); setError('');
+    try {
+      const response = await fetch(`/api/admin/outlets/${outlet.id}`, { method: 'DELETE', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ deleteRequestIds: selected }) });
+      const result = await response.json(); if (!response.ok) throw new Error(result.error || 'Gagal menutup outlet.');
+      onDone(result.mode === 'archived'
+        ? `Outlet ${result.name} ditutup dan diarsipkan. ${result.deletedRequests.length} request dihapus${result.stockReturned.length ? ` (stok ${result.stockReturned.join(', ')} dikembalikan)` : ''}, ${result.keptRequests} request tetap tersimpan.`
+        : `Outlet ${result.name} dihapus permanen${result.deletedRequests.length ? ` bersama ${result.deletedRequests.length} request` : ''}.`);
+    } catch (reason) { setError(reason instanceof Error ? reason.message : 'Gagal menutup outlet.'); }
+    finally { setBusy(false); }
+  };
   return <div className="fixed inset-0 z-[110] grid place-items-center bg-slate-950/45 p-3" onMouseDown={(event) => { if (!busy && event.target === event.currentTarget) onCancel(); }}>
-    <section role="alertdialog" aria-modal="true" aria-labelledby="delete-outlet-title" aria-describedby="delete-outlet-description" className="hd-surface w-full max-w-md p-4 shadow-xl">
+    <section role="alertdialog" aria-modal="true" aria-labelledby="close-outlet-title" className="hd-surface flex max-h-[92dvh] w-full max-w-2xl flex-col p-4 shadow-xl">
       <header className="flex items-start gap-3"><span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-rose-50 text-rose-700"><Trash2 size={17} /></span><div>
-        <h2 id="delete-outlet-title">{plan.kind === 'deactivate' ? 'Nonaktifkan outlet?' : 'Hapus outlet?'}</h2>
-        <p id="delete-outlet-description" className="mt-1 text-xs leading-5 text-[#64748B]">{plan.text}</p>
+        <h2 id="close-outlet-title">Hapus / tutup outlet {outlet.name}?</h2>
+        <p className="mt-1 text-xs leading-5 text-[#64748B]">Pilih request outlet ini yang ikut dihapus. Yang tidak dicentang tetap tersimpan untuk riwayat Warehouse dan laporan Finance.</p>
       </div></header>
+      {!preview && !error && <p className="mt-3 text-xs text-[#64748B]">Memuat request outlet…</p>}
+      {preview && <div className="mt-3 min-h-0 flex-1 overflow-y-auto rounded-lg border border-[#E2E8F0]">
+        {preview.requests.length ? <table className="w-full text-left text-xs"><thead><tr><th className="w-8 px-2"><input type="checkbox" aria-label="Pilih semua request" checked={allChosen} disabled={!selectable.length} onChange={() => setSelected(allChosen ? [] : selectable.map((request) => request.id))} /></th><th className="px-2">Request</th><th className="px-2">Tanggal</th><th className="px-2">Status</th><th className="px-2 text-right">Total</th><th className="px-2">Keterangan</th></tr></thead><tbody>
+          {preview.requests.map((request) => <tr key={request.id} className={request.locked ? 'opacity-60' : ''}>
+            <td className="px-2"><input type="checkbox" aria-label={`Hapus ${request.requestCode}`} disabled={!!request.locked} checked={selected.includes(request.id)} onChange={() => toggle(request.id)} /></td>
+            <td className="px-2 font-semibold">{request.requestCode}</td><td className="px-2">{formatDateIndo(request.requestDate)}</td><td className="px-2">{REQUEST_STATUS_LABEL[request.status] ?? request.status}</td>
+            <td className="px-2 text-right">{formatRupiah(request.totalAmount)}</td>
+            <td className="px-2 text-[11px] text-[#64748B]">{request.locked ? `${request.locked}; tidak bisa dihapus` : request.returnsStock ? 'Stok dikembalikan ke gudang bila dihapus' : '—'}</td></tr>)}
+        </tbody></table> : <p className="p-3 text-xs text-[#64748B]">Outlet ini belum punya request.</p>}
+      </div>}
+      {summary && <ul className="mt-3 list-disc space-y-1 pl-5 text-xs leading-5 text-[#334155]">{summary.lines.map((line) => <li key={line}>{line}</li>)}</ul>}
       {error && <p role="alert" className="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">{error}</p>}
       <footer className="mt-4 flex justify-end gap-2">
-        <button type="button" disabled={busy} onClick={onCancel} className="hd-button hd-button--secondary">{plan.kind === 'blocked' ? 'Tutup' : 'Batal'}</button>
-        {plan.kind !== 'blocked' && <button type="button" disabled={busy} onClick={onConfirm} className="hd-button hd-button--primary"><Trash2 size={14} />{busy ? 'Memproses…' : plan.confirm}</button>}
+        <button type="button" disabled={busy} onClick={onCancel} className="hd-button hd-button--secondary">Batal</button>
+        <button type="button" disabled={busy || !preview} onClick={() => void confirm()} className="hd-button hd-button--primary"><Trash2 size={14} />{busy ? 'Memproses…' : summary?.confirm ?? 'Hapus outlet'}</button>
       </footer>
     </section>
   </div>;

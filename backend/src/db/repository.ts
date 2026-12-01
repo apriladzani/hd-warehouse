@@ -215,6 +215,10 @@ export function ensureAdminOutletSchema() {
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
       const [addressColumn] = await pool.query("SHOW COLUMNS FROM `outlets` LIKE 'address'");
       if ((addressColumn as any[]).length === 0) await pool.query('ALTER TABLE `outlets` ADD COLUMN `address` VARCHAR(500) NULL AFTER `outlet_name`');
+      // A closed outlet is archived: hidden from Outlet Management and every
+      // picker, kept for the requests and reports that name it.
+      const [archivedColumn] = await pool.query("SHOW COLUMNS FROM `outlets` LIKE 'archived_at'");
+      if ((archivedColumn as any[]).length === 0) await pool.query('ALTER TABLE `outlets` ADD COLUMN `archived_at` TIMESTAMP NULL, ADD COLUMN `archived_by` VARCHAR(255) NULL');
       const seeds = OUTLET_MASTER_SEED.map((name) => [name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''), name]);
       await pool.query('INSERT IGNORE INTO outlets (outlet_code, outlet_name) VALUES ?', [seeds]);
 
@@ -945,64 +949,138 @@ export class OutletDeleteError extends Error {
   constructor(message: string, public readonly status: 400 | 404 | 409) { super(message); }
 }
 
-export async function deleteManagedOutlet(id: number) {
+// Requests of an outlet, for the closing dialog: which can be deleted. An
+// approved request gives its stock back first (cancelRequest); one whose sale
+// sits in a closed period cannot.
+export async function outletClosingPreview(id: number) {
   await ensureAdminOutletSchema();
+  await ensureUserOutletSchema();
+  const [rows] = await pool.query('SELECT id, outlet_name AS name, is_active AS isActive, archived_at AS archivedAt FROM outlets WHERE id = ? LIMIT 1', [id]);
+  const outlet = (rows as any[])[0];
+  if (!outlet) throw new OutletDeleteError('Outlet tidak ditemukan', 404);
+  const [requestRows] = await pool.query(`SELECT r.id, r.request_code AS requestCode, DATE_FORMAT(r.request_date, '%Y-%m-%d') AS requestDate, r.status, CAST(r.total_amount AS CHAR) AS totalAmount,
+      r.requester_name AS requesterName, (SELECT COUNT(*) FROM request_items i WHERE i.request_id = r.id AND i.status = 'Approved' AND i.approved_quantity > 0) AS approvedLines
+    FROM requests r WHERE r.outlet_id = ? ORDER BY r.request_date DESC, r.id DESC`, [id]);
+  const locked = await requestsInClosedPeriod((requestRows as any[]).filter((r) => CANCELLABLE_STATUSES.includes(r.status)).map((r) => Number(r.id)));
+  const [userRows] = await pool.query(`SELECT DISTINCT u.id, u.name, u.email FROM users u LEFT JOIN user_outlets uo ON uo.user_id = u.id AND uo.outlet_id = ?
+    WHERE uo.outlet_id IS NOT NULL OR u.outlet_id = ? ORDER BY u.name`, [id, id]);
+  return {
+    outlet: { id: Number(outlet.id), name: String(outlet.name), isActive: Number(outlet.isActive) === 1, archived: outlet.archivedAt != null },
+    users: (userRows as any[]).map((u) => ({ id: Number(u.id), name: String(u.name), email: String(u.email) })),
+    requests: (requestRows as any[]).map((r) => ({ id: Number(r.id), requestCode: String(r.requestCode), requestDate: String(r.requestDate), status: String(r.status), totalAmount: Number(r.totalAmount ?? 0),
+      requesterName: String(r.requesterName ?? ''), returnsStock: CANCELLABLE_STATUSES.includes(r.status) && Number(r.approvedLines) > 0, locked: locked.get(Number(r.id)) ?? null })),
+  };
+}
+
+// Approved requests whose sale already sits in a closed period, with the period.
+async function requestsInClosedPeriod(requestIds: number[]) {
+  const locked = new Map<number, string>();
+  if (!requestIds.length) return locked;
+  const [lines] = await pool.query(`SELECT id, request_id AS requestId, item_id AS itemId FROM request_items WHERE request_id IN (${requestIds.map(() => '?').join(',')}) AND status = 'Approved' AND approved_quantity > 0`, requestIds);
+  if (!(lines as any[]).length) return locked;
+  const ledger = await loadLedger();
+  const lastEnd = ledger.periods.length ? ledger.periods[ledger.periods.length - 1].end : -Infinity;
+  const periods = await getFinancePeriods(ledger);
+  for (const line of lines as any[]) {
+    const sale = (ledger.events.get(Number(line.itemId)) ?? []).find((event) => event.kind === 'sale' && event.ref === Number(line.id));
+    if (!sale || sale.at >= lastEnd) continue;
+    const closed = periods.find((period) => period.status === 'Closed' && period.endAt && sale.at < Date.parse(period.endAt));
+    locked.set(Number(line.requestId), `${closed?.label ?? 'Periode sebelumnya'} sudah ditutup`);
+  }
+  return locked;
+}
+
+// Closes an outlet. The requests the admin picked are deleted (an approved one
+// first gives its stock back, exactly as Batalkan); accounts placed there are
+// taken out of it. An outlet with history left is archived, one without is
+// deleted for good.
+export async function deleteManagedOutlet(id: number, options: { deleteRequestIds?: unknown } = {}, actor: { id: number; name: string } = { id: 0, name: 'Admin' }) {
+  await ensureAdminOutletSchema();
+  await ensureUserOutletSchema();
   if (!Number.isInteger(id) || id <= 0) throw new OutletDeleteError('ID outlet tidak valid', 400);
+  const raw = options.deleteRequestIds ?? [];
+  if (!Array.isArray(raw) || raw.some((value) => !Number.isSafeInteger(Number(value)) || Number(value) <= 0)) throw new OutletDeleteError('Daftar request yang dihapus tidak valid', 400);
+  const deleteIds = [...new Set(raw.map(Number))];
+  const preview = await outletClosingPreview(id);
+  if (preview.outlet.archived) throw new OutletDeleteError(`Outlet ${preview.outlet.name} sudah diarsipkan.`, 409);
+  const chosen = preview.requests.filter((request) => deleteIds.includes(request.id));
+  if (chosen.length !== deleteIds.length) throw new OutletDeleteError('Ada request yang bukan milik outlet ini.', 400);
+  const blocked = chosen.filter((request) => request.locked);
+  if (blocked.length) throw new OutletDeleteError(`Request ${blocked.map((request) => request.requestCode).join(', ')} ada di periode yang sudah ditutup dan tidak dapat dihapus. Hapus centangnya.`, 409);
+
+  // 1. Stock back for the approved requests chosen (each in its own transaction, as Batalkan).
+  const returned: string[] = [];
+  for (const request of chosen.filter((r) => CANCELLABLE_STATUSES.includes(r.status))) {
+    try { await cancelRequest(request.id, { id: actor.id, name: actor.name, role: 'ADMIN' }, `Outlet ${preview.outlet.name} ditutup`); returned.push(request.requestCode); }
+    catch (error: any) { throw new OutletDeleteError(`Stok request ${request.requestCode} gagal dikembalikan: ${error?.message ?? error}. ${returned.length ? `Request ${returned.join(', ')} sudah dibatalkan; ` : ''}outlet belum ditutup.`, 409); }
+  }
+  // 2. Delete the chosen requests and what hangs on them. Stock movements stay:
+  //    after the cancellation their OUT and return cancel out.
+  if (chosen.length) {
+    await ensureRequestCancellationSchema();
+    const connection = await pool.getConnection();
+    try {
+      await connection.beginTransaction();
+      const ids = chosen.map((request) => request.id), marks = ids.map(() => '?').join(',');
+      const [itemRows] = await connection.query(`SELECT id FROM request_items WHERE request_id IN (${marks})`, ids);
+      const itemIds = (itemRows as any[]).map((row) => Number(row.id));
+      if (itemIds.length) {
+        try { await connection.query(`DELETE FROM inventory_cost_snapshots WHERE request_item_id IN (${itemIds.map(() => '?').join(',')})`, itemIds); }
+        catch (error: any) { if (error?.code !== 'ER_NO_SUCH_TABLE') throw error; }
+      }
+      await connection.query(`DELETE FROM request_cancellations WHERE request_id IN (${marks})`, ids);
+      await connection.query(`DELETE FROM request_items WHERE request_id IN (${marks})`, ids);
+      await connection.query(`DELETE FROM requests WHERE id IN (${marks})`, ids);
+      await connection.commit();
+    } catch (error) { await connection.rollback(); throw error; } finally { connection.release(); }
+  }
+  // 3. Accounts placed here lose this outlet; their other outlets stay.
+  const revoked: string[] = [];
+  for (const user of preview.users) { await removeUserFromOutlet(id, user.id, actor.id); revoked.push(user.name); }
+
+  // 4. Archive when history is left, delete when nothing points at it any more.
   const connection = await pool.getConnection();
   try {
     await connection.beginTransaction();
-    const [rows] = await connection.query('SELECT id, outlet_name AS name, is_active AS isActive FROM outlets WHERE id = ? LIMIT 1 FOR UPDATE', [id]);
-    const outlet = (rows as any[])[0];
-    if (!outlet) throw new OutletDeleteError('Outlet tidak ditemukan', 404);
-
-    const [requestRows] = await connection.query('SELECT 1 FROM requests WHERE outlet_id = ? LIMIT 1', [id]);
-    let hasHistory = (requestRows as any[]).length > 0;
-    // Closed-period outlet snapshots have no foreign key, so they are checked by
-    // name, and only when the table exists on this server.
+    const [left] = await connection.query('SELECT COUNT(*) AS n FROM requests WHERE outlet_id = ?', [id]);
+    let hasHistory = Number((left as any[])[0].n) > 0;
     const [snapshotTable] = await connection.query("SELECT 1 FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'finance_period_outlet_snapshots' LIMIT 1");
-    if (!hasHistory && (snapshotTable as any[]).length) {
-      const [snapshotRows] = await connection.query('SELECT 1 FROM finance_period_outlet_snapshots WHERE outlet_id = ? LIMIT 1', [id]);
-      hasHistory = (snapshotRows as any[]).length > 0;
-    }
-    // Any other table that points at outlets.id counts as history too.
+    if (!hasHistory && (snapshotTable as any[]).length) hasHistory = ((await connection.query('SELECT 1 FROM finance_period_outlet_snapshots WHERE outlet_id = ? LIMIT 1', [id]))[0] as any[]).length > 0;
     if (!hasHistory) {
-      const [references] = await connection.query(`
-        SELECT TABLE_NAME AS tableName, COLUMN_NAME AS columnName
-        FROM information_schema.KEY_COLUMN_USAGE
-        WHERE TABLE_SCHEMA = DATABASE() AND REFERENCED_TABLE_SCHEMA = DATABASE()
-          AND REFERENCED_TABLE_NAME = 'outlets' AND REFERENCED_COLUMN_NAME = 'id'
-          AND NOT (TABLE_NAME = 'users' AND COLUMN_NAME = 'outlet_id')
-          AND NOT (TABLE_NAME = 'requests' AND COLUMN_NAME = 'outlet_id')
-          AND TABLE_NAME <> 'user_outlets'`);
+      const [references] = await connection.query(`SELECT TABLE_NAME AS tableName, COLUMN_NAME AS columnName FROM information_schema.KEY_COLUMN_USAGE
+        WHERE TABLE_SCHEMA = DATABASE() AND REFERENCED_TABLE_SCHEMA = DATABASE() AND REFERENCED_TABLE_NAME = 'outlets' AND REFERENCED_COLUMN_NAME = 'id'
+          AND NOT (TABLE_NAME = 'users' AND COLUMN_NAME = 'outlet_id') AND NOT (TABLE_NAME = 'requests' AND COLUMN_NAME = 'outlet_id') AND TABLE_NAME <> 'user_outlets'`);
       for (const reference of references as any[]) {
-        const tableName = `\`${String(reference.tableName).replace(/`/g, '``')}\``;
-        const columnName = `\`${String(reference.columnName).replace(/`/g, '``')}\``;
+        const tableName = `\`${String(reference.tableName).replace(/`/g, '``')}\``, columnName = `\`${String(reference.columnName).replace(/`/g, '``')}\``;
         const [linked] = await connection.query(`SELECT 1 FROM ${tableName} WHERE ${columnName} = ? LIMIT 1`, [id]);
         if ((linked as any[]).length) { hasHistory = true; break; }
       }
     }
-
-    if (hasHistory) {
-      if (Number(outlet.isActive) !== 1) throw new OutletDeleteError(`Outlet ${outlet.name} sudah nonaktif. Outlet yang punya riwayat transaksi tidak bisa dihapus permanen.`, 409);
-      await connection.query('UPDATE outlets SET is_active = 0 WHERE id = ?', [id]);
-      await connection.commit();
-      return { id, mode: 'deactivated' as const, name: String(outlet.name) };
-    }
-
-    // Placed: through user_outlets, or the old column for an account not yet moved.
-    await ensureUserOutletSchema();
-    const [placedRows] = await connection.query('SELECT user_id AS userId FROM user_outlets WHERE outlet_id = ?', [id]);
-    const [legacyRows] = await connection.query('SELECT id AS userId FROM users WHERE outlet_id = ?', [id]);
-    const placedCount = new Set([...(placedRows as any[]), ...(legacyRows as any[])].map((row) => Number(row.userId))).size;
-    if (placedCount > 0) throw new OutletDeleteError(`Masih ada ${placedCount} akun yang ditempatkan di outlet ${outlet.name}. Cabut dulu dari daftar pengguna outlet ini atau pindahkan di User Management.`, 409);
-
-    await connection.query('DELETE FROM outlets WHERE id = ?', [id]);
+    if (hasHistory) await connection.query('UPDATE outlets SET is_active = 0, archived_at = CURRENT_TIMESTAMP, archived_by = ? WHERE id = ?', [actor.name.slice(0, 255), id]);
+    else await connection.query('DELETE FROM outlets WHERE id = ?', [id]);
     await connection.commit();
-    return { id, mode: 'deleted' as const, name: String(outlet.name) };
-  } catch (error) {
-    await connection.rollback();
-    throw error;
-  } finally { connection.release(); }
+    return { id, name: preview.outlet.name, mode: hasHistory ? 'archived' as const : 'deleted' as const,
+      deletedRequests: chosen.map((request) => request.requestCode), stockReturned: returned, keptRequests: preview.requests.length - chosen.length, revokedUsers: revoked };
+  } catch (error) { await connection.rollback(); throw error; } finally { connection.release(); }
+}
+
+// An archived outlet back in Outlet Management, still switched off.
+export async function restoreArchivedOutlet(id: number) {
+  await ensureAdminOutletSchema();
+  const [rows] = await pool.query('SELECT id, outlet_name AS name, archived_at AS archivedAt FROM outlets WHERE id = ? LIMIT 1', [id]);
+  const outlet = (rows as any[])[0];
+  if (!outlet) throw new OutletDeleteError('Outlet tidak ditemukan', 404);
+  if (outlet.archivedAt == null) throw new OutletDeleteError(`Outlet ${outlet.name} tidak diarsipkan.`, 409);
+  await pool.query('UPDATE outlets SET archived_at = NULL, archived_by = NULL WHERE id = ?', [id]);
+  return { id, name: String(outlet.name) };
+}
+
+// Archived outlets: hidden from the list, shown in its archive section.
+export async function archivedOutlets() {
+  await ensureAdminOutletSchema();
+  const [rows] = await pool.query(`SELECT o.id, o.outlet_code AS code, o.outlet_name AS name, o.archived_at AS archivedAt, o.archived_by AS archivedBy,
+    (SELECT COUNT(*) FROM requests r WHERE r.outlet_id = o.id) AS requestCount FROM outlets o WHERE o.archived_at IS NOT NULL ORDER BY o.archived_at DESC`);
+  return (rows as any[]).map((r) => ({ id: Number(r.id), code: String(r.code), name: String(r.name), archivedAt: r.archivedAt instanceof Date ? r.archivedAt.toISOString() : String(r.archivedAt), archivedBy: r.archivedBy == null ? null : String(r.archivedBy), requestCount: Number(r.requestCount) }));
 }
 
 export async function updateManagedOutlet(id: number, input: { code: string; name: string; address?: string; isActive: boolean }) {
@@ -3156,7 +3234,8 @@ export async function cancelRequest(
     const [request] = await tx.select({ id: requests.id, status: requests.status, userId: requests.userId, outletId: requests.outletId, requestCode: requests.requestCode })
       .from(requests).where(eq(requests.id, requestId)).for('update');
     if (!request) throw new RequestCancelError('Permintaan tidak ditemukan.', 404);
-    if (actor.role === 'OUTLET' ? request.userId !== actor.id || request.outletId == null || !heldOutlets!.has(request.outletId) : actor.role !== 'WAREHOUSE') {
+    // Admin cancels only while closing an outlet (deleteManagedOutlet).
+    if (actor.role === 'OUTLET' ? request.userId !== actor.id || request.outletId == null || !heldOutlets!.has(request.outletId) : actor.role !== 'WAREHOUSE' && actor.role !== 'ADMIN') {
       throw new RequestCancelError(actor.role === 'OUTLET' && request.userId === actor.id
         ? 'Request ini milik outlet yang tidak lagi terdaftar di akun Anda. Hubungi Admin atau Warehouse untuk membatalkannya.'
         : 'Hanya outlet pemilik request atau Warehouse yang dapat membatalkan request ini.', 403);

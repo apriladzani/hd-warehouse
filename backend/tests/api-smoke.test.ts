@@ -617,41 +617,70 @@ test('Hapus outlet: an unused outlet is deleted for good, and the deletion is lo
   });
 });
 
-test('Hapus outlet: an outlet with requests is deactivated, never deleted, and its history keeps its name', async () => {
+test('Tutup outlet: requests the admin keeps stay with the outlet name; the outlet is archived and can be restored', async () => {
   await withApi(async ({ outlet, connection, base }) => {
     const admin = await adminClient(connection, base);
     const request = (await twoLineRequest(outlet)).body.request;
-    assert.equal(request.outletId, 1);
+    const preview = await admin.call('GET', '/api/admin/outlets/1/close-preview');
+    assert.deepEqual([preview.status, preview.body.requests.map((r: any) => r.id), preview.body.users.length], [200, [request.id], 1]);
 
-    const result = await admin.call('DELETE', '/api/admin/outlets/1');
-    assert.equal(result.status, 200);
-    assert.equal(result.body.mode, 'deactivated');
-    assert.equal(Number((await outletRow(connection, 1)).is_active), 0, 'the row stays, switched off');
+    const result = await admin.call('DELETE', '/api/admin/outlets/1', { deleteRequestIds: [] });
+    assert.deepEqual([result.status, result.body.mode, result.body.keptRequests, result.body.revokedUsers], [200, 'archived', 1, ['Outlet Smoke']]);
+    const [row]: any = await connection.query('SELECT is_active, archived_at FROM outlets WHERE id = 1');
+    assert.deepEqual([Number(row[0].is_active), row[0].archived_at !== null], [0, true], 'the row stays, archived');
     const [kept]: any = await connection.query('SELECT outlet_id FROM requests WHERE id = ?', [request.id]);
     assert.equal(kept[0].outlet_id, 1, 'the request still points at its outlet');
     assert.equal((await admin.call('GET', `/api/requests/${request.id}`)).body.request.outletName, 'Smoke Outlet');
+    const list = (await admin.call('GET', '/api/admin/outlets')).body;
+    assert.ok(!list.outlets.some((o: any) => o.id === 1), 'hidden from Outlet Management');
+    assert.deepEqual(list.archived.map((o: any) => [o.id, o.requestCount]), [[1, 1]]);
+    const [log]: any = await connection.query("SELECT action FROM activity_logs WHERE target_type = 'outlet' AND target_id = '1' ORDER BY id DESC LIMIT 1");
+    assert.equal(log[0].action, 'OUTLET_ARCHIVED');
+    assert.equal((await admin.call('DELETE', '/api/admin/outlets/1', {})).status, 409, 'already archived');
+    assert.notEqual((await twoLineRequest(outlet)).status, 201, 'no new requests for a closed outlet');
 
-    // Asking again: already off, and it can never be deleted outright.
-    const again = await admin.call('DELETE', '/api/admin/outlets/1');
-    assert.equal(again.status, 409);
-    assert.match(again.body.error, /sudah nonaktif/);
-    // An inactive outlet cannot take new requests (existing rule).
-    assert.equal((await twoLineRequest(outlet)).status, 409);
+    assert.equal((await admin.call('POST', '/api/admin/outlets/1/restore')).status, 200);
+    assert.ok((await admin.call('GET', '/api/admin/outlets')).body.outlets.some((o: any) => o.id === 1 && !o.isActive), 'back in the list, still switched off');
   });
 });
 
-test('Hapus outlet: an unused outlet with accounts placed in it is refused, nothing changes', async () => {
+test('Tutup outlet: chosen requests are deleted, an approved one gives its stock back first; nothing left means deleted for good', async () => {
+  await withApi(async ({ outlet, warehouse, connection, base }) => {
+    const admin = await adminClient(connection, base);
+    const before = await stockOf(connection);
+    const approved = (await twoLineRequest(outlet)).body.request;
+    assert.equal((await warehouse.call('POST', `/api/requests/${approved.id}/approve-all`, { staffName: 'Gudang' })).status, 200);
+    const pending = (await twoLineRequest(outlet)).body.request;
+    assert.deepEqual(await stockOf(connection), [before[0] - 5, before[1] - 4], 'approval took the stock');
+
+    const preview = (await admin.call('GET', '/api/admin/outlets/1/close-preview')).body;
+    const byId = (id: number) => preview.requests.find((r: any) => r.id === id);
+    assert.deepEqual([byId(approved.id).returnsStock, byId(approved.id).locked, byId(pending.id).returnsStock], [true, null, false]);
+    assert.equal((await admin.call('DELETE', '/api/admin/outlets/1', { deleteRequestIds: [999] })).status, 400, 'only requests of this outlet');
+
+    const result = await admin.call('DELETE', '/api/admin/outlets/1', { deleteRequestIds: [approved.id, pending.id] });
+    assert.equal(result.status, 200, JSON.stringify(result.body));
+    assert.deepEqual([result.body.mode, result.body.deletedRequests.length, result.body.stockReturned], ['deleted', 2, [approved.requestCode]]);
+    assert.deepEqual(await stockOf(connection), before, 'the approved request gave its stock back');
+    const [[left]]: any = await connection.query('SELECT COUNT(*) AS n FROM requests WHERE id IN (?, ?)', [approved.id, pending.id]);
+    assert.equal(Number(left.n), 0);
+    const [[lines]]: any = await connection.query('SELECT COUNT(*) AS n FROM request_items WHERE request_id IN (?, ?)', [approved.id, pending.id]);
+    assert.equal(Number(lines.n), 0);
+    assert.equal(await outletRow(connection, 1), undefined, 'no history left: deleted for good');
+    const [moves]: any = await connection.query('SELECT movement_type FROM stock_movements WHERE reference_id = ? ORDER BY id', [approved.requestCode]);
+    assert.ok(moves.length >= 2, 'the stock card keeps the issue and its return');
+  });
+});
+
+test('Hapus outlet: an unused outlet with accounts placed in it takes the accounts out and is deleted', async () => {
   await withApi(async ({ connection, base }) => {
     const admin = await adminClient(connection, base);
     const id = (await admin.call('POST', '/api/admin/outlets', { code: 'otl-baru', name: 'Outlet Baru' })).body.outlet.id;
     await connection.query("INSERT INTO users (id, name, username, email, password, role, outlet_id, is_active) VALUES (10, 'Kasir Baru', 'kasir-baru', 'kasir@smoke.test', 'x', 'OUTLET', ?, 1)", [id]);
-
-    const refused = await admin.call('DELETE', `/api/admin/outlets/${id}`);
-    assert.equal(refused.status, 409);
-    assert.match(refused.body.error, /Masih ada 1 akun/);
-    assert.equal(Number((await outletRow(connection, id)).is_active), 1);
+    const removed = await admin.call('DELETE', `/api/admin/outlets/${id}`, {});
+    assert.deepEqual([removed.status, removed.body.mode, removed.body.revokedUsers], [200, 'deleted', ['Kasir Baru']]);
     const [user]: any = await connection.query('SELECT outlet_id FROM users WHERE id = 10');
-    assert.equal(user[0].outlet_id, id, 'the account keeps its placement');
+    assert.equal(user[0].outlet_id, null, 'the account no longer holds it');
   });
 });
 

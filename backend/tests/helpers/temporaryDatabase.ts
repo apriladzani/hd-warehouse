@@ -48,6 +48,9 @@ export async function withTemporaryDatabase(run: (connection: any) => Promise<vo
     await seedFinanceAccounts(connection);
     await seedExpenseMappings(connection);
     await seedDefaultFormat(connection);
+    // Added at runtime by ensureAdminOutletSchema, once per process; every temporary copy needs them.
+    const [archived]: any = await connection.query("SHOW COLUMNS FROM outlets LIKE 'archived_at'");
+    if (!archived.length) await connection.query('ALTER TABLE outlets ADD COLUMN archived_at TIMESTAMP NULL, ADD COLUMN archived_by VARCHAR(255) NULL');
     await connection.query('ALTER TABLE items MODIFY avg_purchase_price DECIMAL(18,6) NOT NULL DEFAULT 0');
     await connection.query('ALTER TABLE stock_movements MODIFY movement_type VARCHAR(40) NOT NULL');
     // Independent of whether the server itself has had db:migrate-timestamps run.

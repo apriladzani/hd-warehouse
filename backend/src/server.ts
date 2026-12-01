@@ -24,6 +24,9 @@ import {
   updateManagedOutlet,
   removeUserFromOutlet,
   deleteManagedOutlet,
+  outletClosingPreview,
+  restoreArchivedOutlet,
+  archivedOutlets,
   OutletDeleteError,
   getAccountOutlets,
   createManagedUser,
@@ -1101,13 +1104,14 @@ app.delete('/api/admin/users/:id', async (req: Request, res: Response) => {
 app.get('/api/admin/outlets', async (req: Request, res: Response) => {
   if (!await getAdminUser(req, res)) return;
   try {
-    const [master, outletUsers, requests] = await Promise.all([getOutletMaster(false), getAdminUsers(), getRequests()]);
-    const response = master.map((outlet) => {
+    const [master, outletUsers, requests, archived] = await Promise.all([getOutletMaster(false), getAdminUsers(), getRequests(), archivedOutlets()]);
+    const archivedIds = new Set(archived.map((outlet) => outlet.id));
+    const response = master.filter((outlet) => !archivedIds.has(outlet.id)).map((outlet) => {
       const assignedUsers = outletUsers.filter((user) => user.outlets.some((held) => held.id === outlet.id) && user.role.toUpperCase() === 'OUTLET');
       const outletRequests = requests.filter((request: any) => request.outletId === outlet.id);
       return { id: outlet.id, code: outlet.outletCode, name: outlet.outletName, address: outlet.address || '', isActive: outlet.isActive, assignedUsers: assignedUsers.length, requestCount: outletRequests.length, users: assignedUsers.map((user) => ({ id: user.id, name: user.name, email: user.email, isActive: user.isActive })) };
     });
-    res.json({ outlets: response, assignments: outletUsers.filter((user) => user.role.toUpperCase() === 'OUTLET') });
+    res.json({ outlets: response, archived, assignments: outletUsers.filter((user) => user.role.toUpperCase() === 'OUTLET') });
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Gagal memuat outlet' });
   }
@@ -1334,17 +1338,44 @@ app.delete('/api/admin/outlets/:id/users/:userId', async (req: Request, res: Res
   }
 });
 
+// Closing an outlet: what would happen (its requests, the accounts placed there).
+app.get('/api/admin/outlets/:id/close-preview', async (req: Request, res: Response) => {
+  if (!await getAdminUser(req, res)) return;
+  try { res.json(await outletClosingPreview(Number(req.params.id))); }
+  catch (err: any) {
+    if (err instanceof OutletDeleteError) return res.status(err.status).json({ error: err.message });
+    console.error('[close-outlet-preview] gagal:', err?.message);
+    res.status(500).json({ error: 'Data outlet gagal dimuat.' });
+  }
+});
+
+// Closes an outlet: deletes the requests the admin picked (approved ones give
+// their stock back first), takes the accounts out, archives or deletes it.
 app.delete('/api/admin/outlets/:id', async (req: Request, res: Response) => {
   const actor = await getAdminUser(req, res);
   if (!actor) return;
   try {
-    const result = await deleteManagedOutlet(Number(req.params.id));
-    await logAdminActivity({ actorId: actor.id, actorName: actor.name, action: result.mode === 'deactivated' ? 'OUTLET_DEACTIVATED' : 'OUTLET_DELETED', targetType: 'outlet', targetId: result.id, details: { name: result.name, mode: result.mode } });
+    const result = await deleteManagedOutlet(Number(req.params.id), { deleteRequestIds: req.body?.deleteRequestIds ?? [] }, { id: actor.id, name: actor.name });
+    await logAdminActivity({ actorId: actor.id, actorName: actor.name, action: result.mode === 'archived' ? 'OUTLET_ARCHIVED' : 'OUTLET_DELETED', targetType: 'outlet', targetId: result.id,
+      details: { name: result.name, mode: result.mode, deletedRequests: result.deletedRequests, stockReturned: result.stockReturned, keptRequests: result.keptRequests, revokedUsers: result.revokedUsers } });
     res.json(result);
   } catch (err: any) {
     if (err instanceof OutletDeleteError) return res.status(err.status).json({ error: err.message });
     console.error('[delete-outlet] gagal:', err?.message);
     res.status(500).json({ error: 'Outlet gagal dihapus. Tidak ada data yang berubah.' });
+  }
+});
+
+app.post('/api/admin/outlets/:id/restore', async (req: Request, res: Response) => {
+  const actor = await getAdminUser(req, res);
+  if (!actor) return;
+  try {
+    const result = await restoreArchivedOutlet(Number(req.params.id));
+    await logAdminActivity({ actorId: actor.id, actorName: actor.name, action: 'OUTLET_RESTORED', targetType: 'outlet', targetId: result.id, details: { name: result.name } });
+    res.json(result);
+  } catch (err: any) {
+    if (err instanceof OutletDeleteError) return res.status(err.status).json({ error: err.message });
+    res.status(500).json({ error: 'Outlet gagal dipulihkan.' });
   }
 });
 
