@@ -117,8 +117,12 @@ async function rebuildDay(conn: Query, hdaOutletId: number, day: string, ctx: Ct
       await audit(id, null, after); counts.created++;
       return;
     }
-    const same = before.status === 'posted' && Number(before.accountId) === ctx.accountId && Number(before.outletId) === outletId && money(decimal(before.amount)) === wanted.amount && before.notes === wanted.notes;
-    if (same || skip()) return;
+    const sameAmount = before.status === 'posted' && Number(before.accountId) === ctx.accountId && Number(before.outletId) === outletId && money(decimal(before.amount)) === wanted.amount;
+    if (sameAmount && before.notes === wanted.notes) return;
+    // Only the description differs (HD Attendance renamed a position or an
+    // outlet): inside a closed period that is no change worth reporting.
+    if (sameAmount && ctx.closed(day)) return;
+    if (skip()) return;
     await conn.query(`UPDATE finance_transactions SET account_id = ?, unit_type = 'OUTLET', outlet_id = ?, amount = ?, notes = ?, status = 'posted', version = version + 1 WHERE id = ?`,
       [ctx.accountId, outletId, wanted.amount, wanted.notes, before.id]);
     await audit(before.id, before, after); counts.updated++;

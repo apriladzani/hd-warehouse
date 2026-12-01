@@ -1568,6 +1568,30 @@ test('HD Attendance: Cisalak 17 Nov salary = present days × daily wage into LC0
   });
 });
 
+test('HD Attendance: a renamed position in a closed period is not a change; a new wage there is still skipped and reported', async () => {
+  await withApi(async ({ connection, warehouse }) => {
+    const { syncHdAttendance } = await import('../src/finance/hdAttendanceSync.ts');
+    await withCisalak(connection);
+    const day = () => [present(1, 42), present(2, 43)];
+    const sync = (positions: any[]) => syncHdAttendance({ startDate: CISALAK_DAY, endDate: CISALAK_DAY, trigger: 'manual', client: { ...fakeHdAttendance(day), positions: async () => positions } });
+    assert.equal((await sync([{ id: 1, name: 'Staff/1', dailyWage: '50000.00' }, { id: 3, name: 'Leader/3', dailyWage: '80000.00' }])).created, 1);
+    const closed = await warehouse.call('POST', '/api/inventory/stock-opname', { examinationDate: todayJakarta(), createdBy: 'Gudang', createdByUserId: 2, submissionKey: 'hda-closing',
+      physicalStocks: [{ itemId: 1, physicalStock: 100 }, { itemId: 2, physicalStock: 100 }] });
+    assert.equal(closed.status, 201);
+
+    // HD Attendance renames the positions; the wages stay.
+    const renamed = await sync([{ id: 1, name: 'LV1/Staff', dailyWage: '50000.00' }, { id: 3, name: 'LV3/Leader', dailyWage: '80000.00' }]);
+    assert.deepEqual([renamed.status, renamed.skippedClosed, renamed.updated], ['success', 0, 0], renamed.messages.join(' | '));
+    const [[entry]] = await connection.query("SELECT CAST(amount AS CHAR) AS amount, notes, version FROM finance_transactions WHERE source = 'hdattendance'");
+    assert.deepEqual([entry.amount, entry.version], ['130000.000000', 1], 'the closed entry is left as it was booked');
+    assert.match(entry.notes, /Staff\/1/);
+
+    // A real change of wage inside the closed period is still refused and reported.
+    const raised = await sync([{ id: 1, name: 'LV1/Staff', dailyWage: '55000.00' }, { id: 3, name: 'LV3/Leader', dailyWage: '80000.00' }]);
+    assert.deepEqual([raised.status, raised.skippedClosed], ['partial', 1]);
+  });
+});
+
 test('Outlet management: revoking an account from one outlet keeps its requests and its other outlets, and is logged', async () => {
   await withApi(async ({ outlet, warehouse, anonymous, connection, base }) => {
     await withMoreOutlets(connection);
