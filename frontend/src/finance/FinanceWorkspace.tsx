@@ -81,9 +81,8 @@ export function FinanceWorkspace({ currentUser, pathname }: { currentUser: User;
     {page !== 'settings' && report && <Issues report={report} />}
 
     {report && page === 'dashboard' && <>
-      <section className="fn-kpis" aria-label="Ringkasan Finance">{(['CI', 'DC', 'EBITDA', 'EBIT'] as Metric[]).map(key => { const value = report.metrics[key]; return <button key={key} onClick={() => open(key)}><span>{LABELS[key]}</span><strong>{valueText(value)}</strong><Status value={value.status} /></button>; })}</section>
       <MissingInputs report={report} keys={[...DC, ...DA]} />
-      <Panel title="Ringkasan per unit"><UnitTable report={report} keys={DASHBOARD_UNIT_KEYS} onDetail={open} /></Panel>
+      <Panel title="Ringkasan per unit"><UnitTable report={report} keys={DASHBOARD_UNIT_KEYS} onDetail={open} total /><EliminationNote report={report} /></Panel>
     </>}
     {report && page === 'commercial-income' && <>
       <Panel title="Commercial Income"><MetricTable keys={COMMERCIAL} report={report} onDetail={key => open(key)} /><EliminationNote report={report} /><p className="fn-section-note">Outlet: SI dan SH dari laporan harian HD Outlet; COGS = barang yang di-approve Warehouse untuk outlet (qty disetujui × harga di request). Warehouse: SI = penjualan ke outlet (qty disetujui × harga); COGS = HPP saat approve. Request yang dibatalkan tidak dihitung. OI dari input Finance.</p></Panel>
