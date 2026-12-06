@@ -479,6 +479,57 @@ test('Batal 4: rejected and pending requests cannot be cancelled', async () => {
   });
 });
 
+// Production had an older request_cancellations table (id, request_id,
+// cancelled_by, reason, cancelled_at): every cancellation failed on the
+// missing columns and was rolled back. The missing columns are added.
+test('Batal: Warehouse cancels on a server with the old request_cancellations table, for every status that allows it', async () => {
+  await withApi(async ({ outlet, warehouse, connection }) => {
+    const { addMissingRequestCancellationColumns } = await import('../src/db/repository.ts');
+    await connection.query('DROP TEMPORARY TABLE request_cancellations');
+    await connection.query(`CREATE TEMPORARY TABLE request_cancellations (id INT NOT NULL AUTO_INCREMENT PRIMARY KEY, request_id INT NOT NULL, cancelled_by INT NULL,
+      reason TEXT NULL, cancelled_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP, KEY request_id (request_id), KEY cancelled_by (cancelled_by)) ENGINE=InnoDB`);
+    const full = await requestAB(outlet, connection);
+    assert.equal((await warehouse.call('POST', `/api/requests/${full.id}/approve-all`, { staffName: 'Gudang' })).status, 200);
+    const before = await stockOf(connection);
+
+    // The bug: the old table refuses the cancellation and nothing changes.
+    const broken = await warehouse.call('POST', `/api/requests/${full.id}/cancel`, { reason: 'Salah kirim' });
+    assert.equal(broken.status, 500);
+    assert.deepEqual(await stockOf(connection), before, 'rolled back: no stock moved');
+
+    await addMissingRequestCancellationColumns(connection);
+    await addMissingRequestCancellationColumns(connection); // a second run changes nothing
+    const [columns]: any = await connection.query('SHOW COLUMNS FROM request_cancellations');
+    assert.deepEqual(columns.map((c: any) => c.Field), ['id', 'request_id', 'cancelled_by', 'reason', 'cancelled_at', 'cancelled_by_user_id', 'cancelled_by_name', 'cancelled_by_role', 'returned_quantity'], 'only added, nothing removed');
+
+    // Approved: every approved unit comes back, the request and its lines are Cancelled.
+    const done = await warehouse.call('POST', `/api/requests/${full.id}/cancel`, { reason: 'Salah kirim' });
+    assert.equal(done.status, 200, JSON.stringify(done.body));
+    assert.deepEqual(await stockOf(connection), [before[0] + 3, before[1] + 3]);
+    const detail = (await warehouse.call('GET', `/api/requests/${full.id}`)).body.request;
+    assert.equal(detail.status, 'Cancelled');
+    assert.ok(detail.items.every((line: any) => line.status === 'Cancelled'));
+    const [[logged]]: any = await connection.query('SELECT cancelled_by_name, cancelled_by_role, reason, returned_quantity FROM request_cancellations WHERE request_id = ?', [full.id]);
+    assert.deepEqual([logged.cancelled_by_role, logged.reason, Number(logged.returned_quantity)], ['WAREHOUSE', 'Salah kirim', 6]);
+    assert.equal((await warehouse.call('POST', `/api/requests/${full.id}/cancel`, {})).status, 409, 'already cancelled: protected');
+
+    // Partly approved: only the approved line comes back.
+    const part = await requestAB(outlet, connection);
+    assert.equal((await warehouse.call('POST', `/api/requests/${part.id}/items/${part.a}/approve`, { staffName: 'Gudang', approvedQuantity: 2 })).status, 200);
+    assert.equal((await warehouse.call('POST', `/api/requests/${part.id}/items/${part.b}/reject`, { staffName: 'Gudang' })).status, 200);
+    const mid = await stockOf(connection);
+    assert.equal((await warehouse.call('POST', `/api/requests/${part.id}/cancel`, {})).status, 200);
+    assert.deepEqual(await stockOf(connection), [mid[0] + 2, mid[1]]);
+
+    // Pending and rejected stay protected.
+    const pending = await requestAB(outlet, connection);
+    assert.equal((await warehouse.call('POST', `/api/requests/${pending.id}/cancel`, {})).status, 409);
+    const rejected = await requestAB(outlet, connection);
+    for (const line of [rejected.a, rejected.b]) assert.equal((await warehouse.call('POST', `/api/requests/${rejected.id}/items/${line}/reject`, { staffName: 'Gudang' })).status, 200);
+    assert.equal((await warehouse.call('POST', `/api/requests/${rejected.id}/cancel`, {})).status, 409);
+  });
+});
+
 test('Batal: only the owning outlet or the warehouse may cancel', async () => {
   await withApi(async ({ outlet, warehouse, anonymous, connection, base }) => {
     await connection.query("INSERT INTO users (id, name, username, email, password, role, outlet_id, is_active) VALUES (3, 'Outlet Lain', 'other-outlet', 'other@smoke.test', 'other-pass', 'OUTLET', 1, 1)");

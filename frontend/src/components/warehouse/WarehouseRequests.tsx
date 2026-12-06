@@ -24,6 +24,9 @@ export const WarehouseRequests: React.FC<WarehouseRequestsProps> = ({ requestDet
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [selectedOutlets, setSelectedOutlets] = useState<string[]>([]);
+  // Shown after a cancellation went through; the dialog itself shows a failure.
+  const [cancelNotice, setCancelNotice] = useState<string | null>(null);
+  useEffect(() => { if (!cancelNotice) return; const timer = setTimeout(() => setCancelNotice(null), 6000); return () => clearTimeout(timer); }, [cancelNotice]);
   const [outlets, setOutlets] = useState<Array<{ id: number; code: string; name: string }>>([]);
   const [selectedRequestId, setSelectedRequestId] = useState<number | null>(requestDetailId);
   const [quickLoadingId, setQuickLoadingId] = useState<number | null>(null);
@@ -124,6 +127,12 @@ export const WarehouseRequests: React.FC<WarehouseRequestsProps> = ({ requestDet
 
   return (
     <div className="hd-warehouse-requests space-y-3">
+      {cancelNotice && (
+        <p id="cancel-request-notice" role="status" className="flex items-center justify-between gap-2 rounded-lg border border-[#BBF7D0] bg-[#F0FDF4] px-3 py-2 text-xs text-[#166534]">
+          <span>{cancelNotice}</span>
+          <button type="button" onClick={() => setCancelNotice(null)} className="font-semibold" aria-label="Tutup pemberitahuan">×</button>
+        </p>
+      )}
       {/* Header & Date Filter */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2">
         <div className="shrink-0">
@@ -271,6 +280,7 @@ export const WarehouseRequests: React.FC<WarehouseRequestsProps> = ({ requestDet
           request={cancelTarget}
           onClose={() => setCancelTarget(null)}
           onCancelled={() => {
+            setCancelNotice(`Request ${cancelTarget.requestCode} berhasil dibatalkan. Stok yang sudah disetujui dikembalikan ke gudang.`);
             setCancelTarget(null);
             void fetchRequests(startDate, endDate);
           }}

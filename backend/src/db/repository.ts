@@ -3196,14 +3196,34 @@ export async function ensureRequestCancellationSchema() {
     // table beside a test's TEMPORARY one.
     try {
       await pool.query('SELECT 1 FROM request_cancellations LIMIT 0');
-      return;
     } catch {
       // Not reachable yet, so create it.
+      await pool.query(`CREATE TABLE IF NOT EXISTS request_cancellations (${REQUEST_CANCELLATION_COLUMNS}
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
+      return;
     }
-    await pool.query(`CREATE TABLE IF NOT EXISTS request_cancellations (${REQUEST_CANCELLATION_COLUMNS}
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
-  })();
+    await addMissingRequestCancellationColumns();
+  })().catch((error) => { requestCancellationSchemaReady = null; throw error; });
   await requestCancellationSchemaReady;
+}
+
+// Some servers already had a request_cancellations table of an older design
+// (id, request_id, cancelled_by, reason, cancelled_at). CREATE TABLE IF NOT
+// EXISTS left it as it was, so every cancellation failed on the columns it
+// lacked and was rolled back. The missing columns are added; nothing is
+// removed or rewritten.
+const REQUEST_CANCELLATION_ADDED: [string, string][] = [
+  ['cancelled_by_user_id', 'INT NULL'],
+  ['cancelled_by_name', "VARCHAR(255) NOT NULL DEFAULT ''"],
+  ['cancelled_by_role', "VARCHAR(50) NOT NULL DEFAULT ''"],
+  ['returned_quantity', 'INT NOT NULL DEFAULT 0'],
+];
+export async function addMissingRequestCancellationColumns(executor: { query: (sql: string, values?: unknown[]) => Promise<any> } = pool) {
+  const [columns] = await executor.query('SHOW COLUMNS FROM request_cancellations');
+  const present = new Set((columns as any[]).map((column) => String(column.Field)));
+  for (const [name, definition] of REQUEST_CANCELLATION_ADDED) {
+    if (!present.has(name)) await executor.query(`ALTER TABLE request_cancellations ADD COLUMN ${name} ${definition}`);
+  }
 }
 
 export class RequestCancelError extends Error {
