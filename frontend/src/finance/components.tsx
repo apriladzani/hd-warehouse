@@ -63,15 +63,47 @@ export function MetricTable({ keys, report, onDetail }: { keys: Metric[]; report
     return <tr key={key} className={TOTAL_ROWS.includes(key) ? 'fn-total-row' : ''}><th scope="row">{key}</th><td>{LABELS[key]}{FORMULA_TEXT[key] && <span className="fn-formula"> = {FORMULA_TEXT[key]}</span>}</td><td className="fn-money">{valueText(value)}</td><td><Status value={value.status} /></td><td>{sourceText(report?.sources[key])}</td><td><Button variant="ghost" aria-label={`Detail ${key}`} onClick={() => onDetail(key)}><ChevronRight size={14} /></Button></td></tr>;
   })}</tbody></table></div>;
 }
+// Percent typed in the EBIT / EBITDA row ("30" or "12,5%"): the share of each
+// amount and what is left. Kept in this browser only.
+export const SHARE_METRICS: Metric[] = ['EBIT', 'EBITDA'];
+export function parsePercent(text: string): number | null {
+  const clean = text.replace('%', '').replace(',', '.').trim();
+  if (!clean || !/^\d+(\.\d+)?$/.test(clean)) return null;
+  const value = Number(clean);
+  return value >= 0 && value <= 100 ? value : null;
+}
+export const shareOf = (amount: string | null | undefined, percent: number) => (Number(amount ?? 0) * percent / 100).toFixed(6);
+const SHARE_KEY = 'hd-finance-share';
+function useShares() {
+  const [shares, setShares] = useState<Record<string, string>>(() => { try { return JSON.parse(localStorage.getItem(SHARE_KEY) || '{}'); } catch { return {}; } });
+  const set = (key: string, value: string) => setShares(old => { const next = { ...old, [key]: value }; try { localStorage.setItem(SHARE_KEY, JSON.stringify(next)); } catch { /* not kept */ } return next; });
+  return [shares, set] as const;
+}
+
 // `total` adds the Total keseluruhan column: the filter's total, the same
 // number as the component tables (Keseluruhan leaves internal sales out).
-export function UnitTable({ report, keys = ['SI', 'CI', 'DC', 'EBITDA', 'EBIT'], onDetail, total = false }: { report: Report | null; keys?: Metric[]; onDetail: (key: Metric, unit: Unit | null) => void; total?: boolean }) {
+// `zeroMissing` shows a component with no data yet as Rp0 instead of "—".
+// `shares` puts a small percent input in the EBIT and EBITDA rows.
+export function UnitTable({ report, keys = ['SI', 'CI', 'DC', 'EBITDA', 'EBIT'], onDetail, total = false, zeroMissing = false, shares: withShares = false }: { report: Report | null; keys?: Metric[]; onDetail: (key: Metric, unit: Unit | null) => void; total?: boolean; zeroMissing?: boolean; shares?: boolean }) {
+  const [shares, setShare] = useShares();
   if (!report?.byUnit.length) return <StateMessage>Tidak ada unit pada filter ini.</StateMessage>;
   // Codes run down the rows, units run across the columns.
   const units = report.byUnit.map(row => ({ row, name: unitLabel(row.unit, report.outlets) }));
-  const cell = (key: Metric, value: Value | undefined, unit: Unit | null, name: string) => { const v = value ?? unavailableValue; return <button className="fn-value-link" onClick={() => onDetail(key, unit)} aria-label={`${key} ${name}`}><span>{valueText(v)}</span>{v.status !== 'Available' && <Status value={v.status} />}</button>; };
+  const cell = (key: Metric, value: Value | undefined, unit: Unit | null, name: string) => {
+    const v = value ?? unavailableValue;
+    const missing = v.status === 'Missing';
+    const percent = withShares && SHARE_METRICS.includes(key) ? parsePercent(shares[key] ?? '') : null;
+    const amount = missing ? '0' : v.amount;
+    return <button className="fn-value-link" onClick={() => onDetail(key, unit)} aria-label={`${key} ${name}`}>
+      <span>{zeroMissing && missing ? formatMoney('0') : valueText(v)}</span>
+      {v.status !== 'Available' && !(zeroMissing && missing) && <Status value={v.status} />}
+      {percent !== null && (zeroMissing || !missing) && <span className="fn-share">{percent}%: {formatMoney(shareOf(amount, percent))} · {Math.round((100 - percent) * 100) / 100}%: {formatMoney(shareOf(amount, 100 - percent))}</span>}
+    </button>;
+  };
+  const label = (key: Metric) => <th scope="row" title={LABELS[key]}>{key} <span className="fn-formula">{LABELS[key]}</span>
+    {withShares && SHARE_METRICS.includes(key) && <label className="fn-share-input"><input className="hd-input" inputMode="decimal" placeholder="%" aria-label={`Persen ${key}`} value={shares[key] ?? ''} onChange={e => setShare(key, e.target.value)} aria-invalid={!!shares[key] && parsePercent(shares[key]) === null} />%</label>}</th>;
   return <div className="fn-table-wrap"><table className="fn-table fn-pivot"><thead><tr><th>Kode</th>{units.map(({ name }) => <th key={name} className="fn-right">{name}</th>)}{total && <th className="fn-right fn-grand">Total keseluruhan</th>}</tr></thead><tbody>{keys.map(key =>
-    <tr key={key} className={TOTAL_ROWS.includes(key) ? 'fn-total-row' : ''}><th scope="row" title={LABELS[key]}>{key} <span className="fn-formula">{LABELS[key]}</span></th>{units.map(({ row, name }) => <td className="fn-right" key={name}>{cell(key, row.metrics[key], row.unit, name)}</td>)}{total && <td className="fn-right fn-grand">{cell(key, report.metrics[key], null, 'Total keseluruhan')}</td>}</tr>
+    <tr key={key} className={TOTAL_ROWS.includes(key) ? 'fn-total-row' : ''}>{label(key)}{units.map(({ row, name }) => <td className="fn-right" key={name}>{cell(key, row.metrics[key], row.unit, name)}</td>)}{total && <td className="fn-right fn-grand">{cell(key, report.metrics[key], null, 'Total keseluruhan')}</td>}</tr>
   )}</tbody></table></div>;
 }
 

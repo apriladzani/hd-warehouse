@@ -82,7 +82,7 @@ export function FinanceWorkspace({ currentUser, pathname }: { currentUser: User;
 
     {report && page === 'dashboard' && <>
       <MissingInputs report={report} keys={[...DC, ...DA]} />
-      <Panel title="Ringkasan per unit"><UnitTable report={report} keys={DASHBOARD_UNIT_KEYS} onDetail={open} total /><EliminationNote report={report} /></Panel>
+      <Panel title="Ringkasan per unit"><UnitTable report={report} keys={DASHBOARD_UNIT_KEYS} onDetail={open} total zeroMissing shares /><EliminationNote report={report} /></Panel>
     </>}
     {report && page === 'commercial-income' && <>
       <Panel title="Commercial Income"><MetricTable keys={COMMERCIAL} report={report} onDetail={key => open(key)} /><EliminationNote report={report} /><p className="fn-section-note">Outlet: SI dan SH dari laporan harian HD Outlet; COGS = barang yang di-approve Warehouse untuk outlet (qty disetujui × harga di request). Warehouse: SI = penjualan ke outlet (qty disetujui × harga); COGS = HPP saat approve. Request yang dibatalkan tidak dihitung. OI dari input Finance.</p></Panel>
@@ -103,7 +103,7 @@ export function FinanceWorkspace({ currentUser, pathname }: { currentUser: User;
     {report && page === 'profit-loss' && <>
       <section className="fn-kpis fn-kpis--grid" aria-label="Total keseluruhan">{PL_TOTAL_KEYS.map(key => { const value = report.metrics[key]; return <button key={key} onClick={() => open(key)}><span>{key} · {LABELS[key]}</span><strong>{valueText(value)}</strong><Status value={value.status} /></button>; })}</section>
       <Panel title={`Profit & Loss · ${modeLabel(filter.mode)}`} action={<ReportMenu disabled={remote.loading} onPrint={setPrintLayout} onExport={exportCsv} />}><MetricTable keys={PL} report={report} onDetail={key => open(key)} /><EliminationNote report={report} /></Panel>
-      <Panel title="Per unit · total keseluruhan"><UnitTable report={report} keys={PL} onDetail={open} total /></Panel>
+      <Panel title="Per unit · total keseluruhan"><UnitTable report={report} keys={PL} onDetail={open} total zeroMissing shares /></Panel>
       {printLayout && <PrintableFinanceReport report={report} keys={PL} layout={printLayout} onClose={() => setPrintLayout(null)} />}
     </>}
     {page === 'settings' && (canEdit

@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { buildReport } from '../../backend/src/finance/FinanceReportService.ts';
 import type { Fact } from '../../backend/src/finance/domain.ts';
 import { createFinanceClient, FinanceApiError, validateReport } from '../src/finance/api.ts';
-import { DetailView, MetricTable, MissingInputs, UnitTable, Issues } from '../src/finance/components.tsx';
+import { DetailView, MetricTable, MissingInputs, UnitTable, Issues, parsePercent, shareOf } from '../src/finance/components.tsx';
 import { EntryManager, draftProblem, toEntryRow, type EntryGateway } from '../src/finance/EntryManager.tsx';
 import { AccountSettings, OutletDisplaySettings, accountOptions } from '../src/finance/FinanceSettings.tsx';
 import { COMMERCIAL, DC, PL, PROFIT_LOSS, reportCsv, valueText, type Accounts, type Filter } from '../src/finance/model.ts';
@@ -186,4 +186,22 @@ test('outlet di laporan: mapped outlets show, others only with data, a merged ou
   ]} />);
   for (const text of ['Outlet di laporan Finance', 'Cisalak, CSK 2 Cisalak', 'Digabung ke Cisalak', 'Hanya bila ada data', 'Tampil', 'aria-label="Gabung Cisalak Pagi ke"']) assert.ok(html.includes(text), text);
   assert.match(html, /aria-label="Gabung Cisalak ke"[^>]*disabled/, 'an outlet others joined cannot join another');
+});
+
+test('per-unit total: a component without data shows Rp0, not Missing; EBIT and EBITDA rows take a percent', () => {
+  const r = buildReport(filter, { outlets: [{ id: 3, code: 'CSL', name: 'Cisalak', isActive: true }], facts: [], issues: [],
+    coverage: [{ unit: cisalak, metrics: ['SI', 'SH', 'LC'], status: 'Missing', reason: 'Cisalak: laporan harian HD Outlet belum masuk.' }] });
+  const report = { ...r, hdOutlet: { enabled: true, lastSync: null } };
+  const plain = renderToStaticMarkup(<UnitTable report={report} keys={['SI', 'EBIT']} onDetail={() => {}} total />);
+  assert.ok(plain.includes('fn-status--missing'), 'without zeroMissing the gap still shows');
+  const zero = renderToStaticMarkup(<UnitTable report={report} keys={['SI', 'EBIT', 'EBITDA']} onDetail={() => {}} total zeroMissing shares />);
+  assert.ok(!zero.includes('fn-status--missing'));
+  assert.ok(!zero.includes('>—<'), 'no dash');
+  assert.ok(zero.includes('Rp0'));
+  for (const label of ['aria-label="Persen EBIT"', 'aria-label="Persen EBITDA"']) assert.ok(zero.includes(label), label);
+  assert.ok(!zero.includes('aria-label="Persen SI"'), 'only EBIT and EBITDA');
+  assert.deepEqual(['30', '30%', '12,5', ' 100 ', '', 'abc', '101', '-5'].map(parsePercent), [30, 30, 12.5, 100, null, null, null, null]);
+  assert.equal(shareOf('1000000.000000', 30), '300000.000000');
+  assert.equal(shareOf('1000000.000000', 70), '700000.000000');
+  assert.equal(shareOf('-200000.000000', 30), '-60000.000000', 'a loss is split too');
 });

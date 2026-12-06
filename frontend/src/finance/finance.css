@@ -9,3 +9,5 @@
 .fn-table .fn-grand{background:#fff8e1;font-weight:700}.fn-pivot thead th.fn-grand{background:#fff3cd;color:#7a5600}
 .fn-menu{position:relative;display:inline-block}.fn-menu-list{position:absolute;right:0;top:calc(100% + 4px);z-index:30;min-width:200px;background:white;border:1px solid var(--hd-border);border-radius:8px;box-shadow:0 8px 20px #1e293b18;padding:4px 0}.fn-menu-list button{display:flex;align-items:center;gap:8px;width:100%;padding:8px 12px;font-size:12px;text-align:left}.fn-menu-list button:hover{background:#f8fafc}
 .fn-account-form optgroup{font-weight:700}
+.fn-share{display:block;font-size:10px;font-weight:500;color:var(--hd-secondary);white-space:nowrap}
+.fn-share-input{display:inline-flex;align-items:center;gap:3px;margin-left:6px;font-size:11px;font-weight:500;color:var(--hd-secondary)}.fn-share-input .hd-input{width:52px;min-height:24px;padding:2px 6px;font-size:11px;text-align:right}
