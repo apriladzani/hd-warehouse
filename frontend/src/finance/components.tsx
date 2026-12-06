@@ -82,7 +82,8 @@ function useShares() {
 
 // `total` adds the Total keseluruhan column: the filter's total, the same
 // number as the component tables (Keseluruhan leaves internal sales out).
-// `zeroMissing` shows a component with no data yet as Rp0 instead of "—".
+// `zeroMissing` shows a component that still misses data (today not yet in)
+// with the sum of what is there, missing days as 0, instead of "—".
 // `shares` puts a small percent input in the EBIT and EBITDA rows.
 export function UnitTable({ report, keys = ['SI', 'CI', 'DC', 'EBITDA', 'EBIT'], onDetail, total = false, zeroMissing = false, shares: withShares = false }: { report: Report | null; keys?: Metric[]; onDetail: (key: Metric, unit: Unit | null) => void; total?: boolean; zeroMissing?: boolean; shares?: boolean }) {
   const [shares, setShare] = useShares();
@@ -93,9 +94,11 @@ export function UnitTable({ report, keys = ['SI', 'CI', 'DC', 'EBITDA', 'EBIT'],
     const v = value ?? unavailableValue;
     const missing = v.status === 'Missing';
     const percent = withShares && SHARE_METRICS.includes(key) ? parsePercent(shares[key] ?? '') : null;
-    const amount = missing ? '0' : v.amount;
+    // The backend keeps the sum of what has come in even when part of the
+    // period is still missing: that sum is shown, what is missing counts as 0.
+    const amount = v.amount ?? '0';
     return <button className="fn-value-link" onClick={() => onDetail(key, unit)} aria-label={`${key} ${name}`}>
-      <span>{zeroMissing && missing ? formatMoney('0') : valueText(v)}</span>
+      <span>{zeroMissing && missing ? formatMoney(amount) : valueText(v)}</span>
       {v.status !== 'Available' && !(zeroMissing && missing) && <Status value={v.status} />}
       {percent !== null && (zeroMissing || !missing) && <span className="fn-share">{percent}%: {formatMoney(shareOf(amount, percent))} · {Math.round((100 - percent) * 100) / 100}%: {formatMoney(shareOf(amount, 100 - percent))}</span>}
     </button>;

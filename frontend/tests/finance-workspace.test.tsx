@@ -200,6 +200,13 @@ test('per-unit total: a component without data shows Rp0, not Missing; EBIT and 
   assert.ok(zero.includes('Rp0'));
   for (const label of ['aria-label="Persen EBIT"', 'aria-label="Persen EBITDA"']) assert.ok(zero.includes(label), label);
   assert.ok(!zero.includes('aria-label="Persen SI"'), 'only EBIT and EBITDA');
+  // Days already in are added; the day still missing counts as 0.
+  const partly = buildReport(filter, { outlets: [{ id: 3, code: 'CSL', name: 'Cisalak', isActive: true }], issues: [],
+    facts: [fact('1', 'SI', 'SI', '891500.000000', 'HD Outlet API')],
+    coverage: [{ unit: cisalak, metrics: ['SI'], status: 'Missing', reason: 'Cisalak: laporan hari ini belum masuk.' }] });
+  const summed = renderToStaticMarkup(<UnitTable report={{ ...partly, hdOutlet: { enabled: true, lastSync: null } }} keys={['SI']} onDetail={() => {}} total zeroMissing />);
+  assert.equal((summed.match(/Rp891\.500/g) ?? []).length, 2, 'Cisalak and the total show what is already in');
+  assert.ok(!summed.includes('fn-status--missing'));
   assert.deepEqual(['30', '30%', '12,5', ' 100 ', '', 'abc', '101', '-5'].map(parsePercent), [30, 30, 12.5, 100, null, null, null, null]);
   assert.equal(shareOf('1000000.000000', 30), '300000.000000');
   assert.equal(shareOf('1000000.000000', 70), '700000.000000');
