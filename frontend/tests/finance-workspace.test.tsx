@@ -8,7 +8,7 @@ import { createFinanceClient, FinanceApiError, validateReport } from '../src/fin
 import { DetailView, MetricTable, MissingInputs, UnitTable, Issues, parsePercent, shareOf } from '../src/finance/components.tsx';
 import { EntryManager, draftProblem, toEntryRow, type EntryGateway } from '../src/finance/EntryManager.tsx';
 import { AccountSettings, OutletDisplaySettings, accountOptions } from '../src/finance/FinanceSettings.tsx';
-import { COMMERCIAL, DC, PL, PROFIT_LOSS, reportCsv, valueText, type Accounts, type Filter } from '../src/finance/model.ts';
+import { COMMERCIAL, DC, PL, PROFIT_LOSS, formatMoney, reportCsv, valueText, type Accounts, type Filter } from '../src/finance/model.ts';
 import { FinanceReportDocument, UNITS_PER_TABLE, chunk } from '../src/finance/PrintableFinanceReport.tsx';
 
 // The Finance pages show what the backend computed (FinanceReportService):
@@ -188,18 +188,24 @@ test('outlet di laporan: mapped outlets show, others only with data, a merged ou
   assert.match(html, /aria-label="Gabung Cisalak ke"[^>]*disabled/, 'an outlet others joined cannot join another');
 });
 
-test('per-unit total: a component without data shows Rp0, not Missing; EBIT and EBITDA rows take a percent', () => {
+test('per-unit total: a component without data shows Rp0, not Missing; the dashboard adds Sharing Profit rows', () => {
   const r = buildReport(filter, { outlets: [{ id: 3, code: 'CSL', name: 'Cisalak', isActive: true }], facts: [], issues: [],
     coverage: [{ unit: cisalak, metrics: ['SI', 'SH', 'LC'], status: 'Missing', reason: 'Cisalak: laporan harian HD Outlet belum masuk.' }] });
   const report = { ...r, hdOutlet: { enabled: true, lastSync: null } };
   const plain = renderToStaticMarkup(<UnitTable report={report} keys={['SI', 'EBIT']} onDetail={() => {}} total />);
   assert.ok(plain.includes('fn-status--missing'), 'without zeroMissing the gap still shows');
-  const zero = renderToStaticMarkup(<UnitTable report={report} keys={['SI', 'EBIT', 'EBITDA']} onDetail={() => {}} total zeroMissing shares />);
+  const zero = renderToStaticMarkup(<UnitTable report={report} keys={['SI', 'EBIT', 'EBITDA']} onDetail={() => {}} total zeroMissing sharing />);
   assert.ok(!zero.includes('fn-status--missing'));
   assert.ok(!zero.includes('>—<'), 'no dash');
   assert.ok(zero.includes('Rp0'));
-  for (const label of ['aria-label="Persen EBIT"', 'aria-label="Persen EBITDA"']) assert.ok(zero.includes(label), label);
-  assert.ok(!zero.includes('aria-label="Persen SI"'), 'only EBIT and EBITDA');
+  for (const text of ['Sharing Profit 1', '= EBITDA ×', 'Sharing Profit 2', '= EBIT ×', 'aria-label="Persen Sharing Profit 1"', 'value="30"']) assert.ok(zero.includes(text), text);
+  assert.ok(!plain.includes('Sharing Profit'), 'only where asked (dashboard)');
+  // EBITDA 1.000.000 and EBIT 500.000: 30% of each.
+  const profit = buildReport(filter, { outlets: [{ id: 3, code: 'CSL', name: 'Cisalak', isActive: true }], issues: [], coverage: [],
+    facts: [fact('1', 'SI', 'SI', '1000000.000000', 'HD Outlet API'), fact('2', 'DA', 'DA', '500000.000000', 'HD Outlet API')] });
+  const shared = renderToStaticMarkup(<UnitTable report={{ ...profit, hdOutlet: { enabled: true, lastSync: null } }} keys={['EBITDA', 'EBIT']} onDetail={() => {}} total zeroMissing sharing />);
+  const ebitda = Number(profit.metrics.EBITDA.amount), ebit = Number(profit.metrics.EBIT.amount);
+  for (const value of [ebitda * 0.3, ebit * 0.3]) assert.ok(shared.includes(formatMoney(String(value))), `30% = ${value}`);
   // Days already in are added; the day still missing counts as 0.
   const partly = buildReport(filter, { outlets: [{ id: 3, code: 'CSL', name: 'Cisalak', isActive: true }], issues: [],
     facts: [fact('1', 'SI', 'SI', '891500.000000', 'HD Outlet API')],
