@@ -45,7 +45,7 @@ const PRINT_CSS = (landscape: boolean) => `
 
 const amount = (value: Value | undefined) => {
   const v = value ?? unavailableValue;
-  return v.status === 'Missing' ? '—' : `${valueText(v)}${v.status === 'Partial' ? ' *' : ''}`;
+  return `${valueText(v)}${v.status !== 'Available' ? ' *' : ''}`;
 };
 
 // The P&L as a sheet: every component, its total over the filter
@@ -54,7 +54,7 @@ export function FinanceReportDocument({ report, keys, layout, printedAt = new Da
   const outlets = report.outlets ?? [];
   const units = report.byUnit.map(row => ({ name: unitLabel(row.unit, outlets), metrics: row.metrics }));
   const chosen = report.filter.outletIds?.map(id => unitLabel({ type: 'OUTLET', outletId: id }, outlets)).join(', ') ?? 'Semua Outlet';
-  const partial = keys.some(key => report.metrics[key]?.status === 'Partial' || units.some(u => u.metrics[key]?.status === 'Partial'));
+  const partial = keys.some(key => (report.metrics[key]?.status ?? 'Missing') !== 'Available' || units.some(u => (u.metrics[key]?.status ?? 'Missing') !== 'Available'));
   const eliminated = report.filter.mode === 'ALL' && report.elimination?.amount && !/^0(\.0+)?$/.test(report.elimination.amount);
   const label = (key: Metric) => <th scope="row">{key} · {LABELS[key]}{FORMULA_TEXT[key] && <span className="fr-formula"> = {FORMULA_TEXT[key]}</span>}</th>;
   const groups = chunk(units, UNITS_PER_TABLE);
@@ -69,7 +69,7 @@ export function FinanceReportDocument({ report, keys, layout, printedAt = new Da
       : groups.map((group, index) => <table key={index} className="fr-block"><thead><tr><th>Komponen</th>{group.map(u => <th key={u.name} className="fr-num">{u.name}</th>)}{index === groups.length - 1 && <th className="fr-num">Total keseluruhan</th>}</tr></thead><tbody>
           {keys.map(key => <tr key={key} className={TOTAL_ROWS.includes(key) ? 'fr-total' : undefined}>{label(key)}{group.map(u => <td key={u.name} className="fr-num">{amount(u.metrics[key])}</td>)}{index === groups.length - 1 && <td className="fr-num">{amount(report.metrics[key])}</td>}</tr>)}
         </tbody></table>)}
-    {partial && <p className="fr-note">* Partial: sebagian data sumber belum lengkap; angka adalah jumlah data yang sudah ada.</p>}
+    {partial && <p className="fr-note">* Data missing / belum lengkap: data yang belum masuk dihitung Rp0; angka adalah jumlah data yang sudah ada.</p>}
     {eliminated && <p className="fr-note">Keseluruhan: penjualan internal Warehouse → Outlet sebesar {formatMoney(report.elimination!.amount)} dikeluarkan dari total SI dan COGS. CI, EBITDA, dan EBIT tidak berubah.</p>}
   </div>;
 }

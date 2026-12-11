@@ -56,8 +56,10 @@ export function initialFilter(): Filter {
   return { mode: 'ALL', startDate: `${get('year')}-${get('month')}-01`, endDate: `${get('year')}-${get('month')}-${get('day')}`, outletIds: null, timezone: 'Asia/Jakarta' };
 }
 export const formatMoney = rupiahDecimalDisplay;
-// Missing means "no data": no number is shown. Partial shows the known sum.
-export const valueText = (value?: Value) => !value || value.status === 'Missing' ? '—' : formatMoney(value.amount);
+// Never a dash: a component without data (today not in yet) counts as Rp0,
+// with what has come in so far added; the yellow mark (DataFlag) says data is
+// still missing.
+export const valueText = (value?: Value) => formatMoney(value?.amount ?? '0');
 export const sourceText = (sources?: readonly string[]) => sources?.length ? sources.join(' + ') : '—';
 
 export function reportQuery(filter: Filter): string {
@@ -76,7 +78,7 @@ export function reportCsv(report: Report): string {
     for (const code of PL) {
       const value = metrics[code];
       rows.push([modeLabel(report.filter.mode), report.filter.startDate, report.filter.endDate, report.filter.outletIds?.map(id => unitLabel({ type: 'OUTLET', outletId: id }, outlets)).join('|') ?? 'Semua',
-        unit, code, LABELS[code], value.status === 'Missing' ? '' : value.amount, value.status, value.reasons.join('; '), sourceText(sources[code])]);
+        unit, code, LABELS[code], value.amount ?? '0', value.status, value.reasons.join('; '), sourceText(sources[code])]);
     }
   };
   add('Total', report.metrics, report.sources); report.byUnit.forEach(row => add(unitLabel(row.unit, outlets), row.metrics, row.sources));

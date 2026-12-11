@@ -92,9 +92,11 @@ export function HdOutletSettings({ filter, accounts, outlets, onChanged }: { fil
 }
 
 // Shape of GET /api/finance/v2/manage/hdattendance (backend hdAttendanceOverview).
+// The mapping select's value as the API takes it: an outlet id, "WAREHOUSE" or null.
+export const hdaTargetValue = (value: string): number | 'WAREHOUSE' | null => value === 'WAREHOUSE' ? 'WAREHOUSE' : value ? Number(value) : null;
 export type HdAttendanceOverview = {
   config: { enabled: boolean; host: string | null; keyConfigured: boolean; syncHour: number; syncDays: number; account: string };
-  outlets: { hdaOutletId: number; hdaOutletName: string; outletId: number | null; outletName: string | null; matchedBy: 'auto' | 'finance' | null; recordCount: number }[];
+  outlets: { hdaOutletId: number; hdaOutletName: string; outletId: number | null; warehouse?: boolean; outletName: string | null; matchedBy: 'auto' | 'finance' | null; recordCount: number }[];
   runs: { id: number; triggerType: string; startDate: string | null; endDate: string | null; startedAt: string; finishedAt: string | null; status: string; recordsFetched: number; created: number; updated: number; voided: number; skippedClosed: number; message: string | null }[];
 };
 
@@ -131,12 +133,12 @@ export function HdAttendanceSettings({ filter, outlets, onChanged }: { filter: F
     </Panel>
 
     {data && <Panel title="Mapping outlet HD Attendance ↔ Warehouse">
-      <p className="fn-section-note">Gaji outlet HD Attendance hanya dihitung setelah dipasangkan dengan outlet Warehouse. Pasangan bertanda <em>otomatis</em> dibuat dari nama yang sama (atau dari mapping HD Outlet dengan nama yang sama) — mohon dicek.</p>
-      <div className="fn-table-wrap"><table className="fn-table"><thead><tr><th>Outlet HD Attendance</th><th className="fn-right">Absensi</th><th>Outlet Warehouse</th><th>Keterangan</th></tr></thead><tbody>
+      <p className="fn-section-note">Gaji outlet HD Attendance hanya dihitung setelah dipasangkan dengan outlet — atau dengan <strong>Warehouse</strong>, yang diperlakukan seperti outlet (gajinya masuk LC Warehouse). Pasangan bertanda <em>otomatis</em> dibuat dari nama yang sama (atau dari mapping HD Outlet dengan nama yang sama) — mohon dicek.</p>
+      <div className="fn-table-wrap"><table className="fn-table"><thead><tr><th>Outlet HD Attendance</th><th className="fn-right">Absensi</th><th>Outlet / Warehouse</th><th>Keterangan</th></tr></thead><tbody>
         {data.outlets.map(o => <tr key={o.hdaOutletId}><td>{o.hdaOutletName}</td><td className="fn-right">{o.recordCount}</td>
-          <td><select className="hd-input" value={o.outletId ?? ''} disabled={!!busy} onChange={e => act(`out:${o.hdaOutletId}`, () => financeWrite(`${MANAGE}/hdattendance/outlets/${o.hdaOutletId}`, 'PUT', { outletId: e.target.value ? Number(e.target.value) : null }), applied)}>
-            <option value="">— Belum dipetakan —</option>{outlets.filter(x => x.isActive !== false || x.id === o.outletId).map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select></td>
-          <td>{o.outletId == null ? <Status value="Missing" /> : o.matchedBy === 'auto' ? <span className="fn-muted">otomatis — cek</span> : <span className="fn-muted">dipilih Finance</span>}<MergedWith names={data.outlets.filter(x => x.outletId === o.outletId && x.hdaOutletId !== o.hdaOutletId).map(x => x.hdaOutletName)} show={o.outletId != null} /></td></tr>)}
+          <td><select className="hd-input" aria-label={`Unit ${o.hdaOutletName}`} value={o.warehouse ? 'WAREHOUSE' : o.outletId ?? ''} disabled={!!busy} onChange={e => act(`out:${o.hdaOutletId}`, () => financeWrite(`${MANAGE}/hdattendance/outlets/${o.hdaOutletId}`, 'PUT', { outletId: hdaTargetValue(e.target.value) }), applied)}>
+            <option value="">— Belum dipetakan —</option><option value="WAREHOUSE">Warehouse</option>{outlets.filter(x => x.isActive !== false || x.id === o.outletId).map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select></td>
+          <td>{o.warehouse ? <><span className="fn-muted">dipilih Finance · gaji masuk Warehouse</span><MergedWith names={data.outlets.filter(x => x.warehouse && x.hdaOutletId !== o.hdaOutletId).map(x => x.hdaOutletName)} show /></> : o.outletId == null ? <Status value="Missing" /> : o.matchedBy === 'auto' ? <span className="fn-muted">otomatis — cek</span> : <span className="fn-muted">dipilih Finance</span>}<MergedWith names={data.outlets.filter(x => x.outletId === o.outletId && x.hdaOutletId !== o.hdaOutletId).map(x => x.hdaOutletName)} show={o.outletId != null} /></td></tr>)}
         {!data.outlets.length && <tr><td colSpan={4}>Belum ada outlet dari HD Attendance. Jalankan sinkron pertama.</td></tr>}
       </tbody></table></div>
     </Panel>}

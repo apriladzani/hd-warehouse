@@ -23,6 +23,7 @@ export const HDATTENDANCE_OUTLET_MAPPING_COLUMNS = `
   hda_outlet_id INT NOT NULL PRIMARY KEY,
   hda_outlet_name VARCHAR(255) NOT NULL,
   outlet_id INT NULL,
+  to_warehouse TINYINT(1) NOT NULL DEFAULT 0,
   matched_by VARCHAR(10) NULL,
   updated_by INT NULL,
   updated_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
@@ -54,6 +55,9 @@ export function ensureHdAttendanceSchema() {
       if (!await exists(table)) await pool.query(`CREATE TABLE IF NOT EXISTS ${table} (${columns}) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`);
     }
     await allowSharedOutlet('hdattendance_outlet_mappings', 'uq_hdattendance_mapping_outlet', 'idx_hdattendance_mapping_outlet');
+    // Warehouse as a unit like an outlet: its staff's salary goes to Warehouse.
+    const [columns] = await pool.query("SHOW COLUMNS FROM hdattendance_outlet_mappings LIKE 'to_warehouse'");
+    if (!(columns as any[]).length) await pool.query('ALTER TABLE hdattendance_outlet_mappings ADD COLUMN to_warehouse TINYINT(1) NOT NULL DEFAULT 0 AFTER outlet_id');
   })().catch((error) => { schemaReady = null; throw error; });
   return schemaReady;
 }
@@ -81,7 +85,9 @@ type Counts = { created: number; updated: number; voided: number; skippedClosed:
 const newCounts = (): Counts => ({ created: 0, updated: 0, voided: 0, skippedClosed: 0, closedDates: new Set() });
 const closedMessage = (counts: Counts) => counts.skippedClosed
   ? [`${counts.skippedClosed} perubahan tidak diterapkan karena tanggalnya di periode yang sudah ditutup (${[...counts.closedDates].sort().join(', ')}).`] : [];
-type Ctx = { outletOf: Map<number, number>; accountId: number; closed: (day: string) => string | null; actorId: number | null };
+// Where an HD Attendance outlet's salary goes: an outlet id, or 'WAREHOUSE'.
+export type HdaTarget = number | 'WAREHOUSE';
+type Ctx = { outletOf: Map<number, HdaTarget>; accountId: number; closed: (day: string) => string | null; actorId: number | null };
 
 // Brings the LC01 entry of one HD Attendance outlet-day in line with its
 // stored attendance and the current mapping. A day never booked is added even
@@ -91,14 +97,16 @@ async function rebuildDay(conn: Query, hdaOutletId: number, day: string, ctx: Ct
   const [rows] = await conn.query(`SELECT r.status, CAST(r.daily_wage AS CHAR) AS dailyWage, r.position_name AS positionName, m.hda_outlet_name AS outletName
     FROM hdattendance_records r LEFT JOIN hdattendance_outlet_mappings m ON m.hda_outlet_id = r.hda_outlet_id
     WHERE r.hda_outlet_id = ? AND r.attendance_date = ? AND r.deleted_at IS NULL FOR UPDATE`, [hdaOutletId, day]);
-  const outletId = ctx.outletOf.get(hdaOutletId) ?? null;
+  const target = ctx.outletOf.get(hdaOutletId) ?? null;
+  const unitType = target === 'WAREHOUSE' ? 'WAREHOUSE' : 'OUTLET';
+  const outletId = target === 'WAREHOUSE' ? null : target;
   const salary = daySalary(rows as DayRecord[]);
   const sourceRef = `hda:${hdaOutletId}:${day}:${SALARY_ACCOUNT}`;
   const name = (rows as any[])[0]?.outletName ?? `outlet #${hdaOutletId}`;
-  const wanted = outletId !== null && decimal(salary.amount) > 0n
+  const wanted = target !== null && decimal(salary.amount) > 0n
     ? { amount: salary.amount, notes: `Gaji harian HD Attendance ${name} · ${salary.paid} karyawan hadir (${salary.breakdown})`.slice(0, 500) } : null;
   const [existingRows] = await conn.query(`SELECT t.id, t.outlet_id AS outletId, DATE_FORMAT(t.transaction_date, '%Y-%m-%d') AS date, CAST(t.amount AS CHAR) AS amount,
-    t.notes, t.status, t.account_id AS accountId FROM finance_transactions t WHERE t.source_ref = ? FOR UPDATE`, [sourceRef]);
+    t.notes, t.status, t.account_id AS accountId, t.unit_type AS unitType FROM finance_transactions t WHERE t.source_ref = ? FOR UPDATE`, [sourceRef]);
   const before = (existingRows as any[])[0];
   const audit = async (id: string, before: unknown, after: unknown) => conn.query(
     'INSERT INTO finance_transaction_audits (transaction_id, action, actor_id, occurred_at, reason, before_json, after_json) VALUES (?, ?, ?, ?, ?, ?, ?)',
@@ -108,23 +116,23 @@ async function rebuildDay(conn: Query, hdaOutletId: number, day: string, ctx: Ct
     counts.skippedClosed++; counts.closedDates.add(day); return true;
   };
   if (wanted) {
-    const after = { accountCode: SALARY_ACCOUNT, ...wanted, date: day, unit: { type: 'OUTLET', outletId }, status: 'posted', source: 'hdattendance', sourceRef };
+    const after = { accountCode: SALARY_ACCOUNT, ...wanted, date: day, unit: unitType === 'WAREHOUSE' ? { type: 'WAREHOUSE' } : { type: 'OUTLET', outletId }, status: 'posted', source: 'hdattendance', sourceRef };
     if (!before) {
       const id = randomUUID();
       await conn.query(`INSERT INTO finance_transactions (id, account_id, unit_type, outlet_id, transaction_date, amount, notes, evidence_reference, status, nature,
-        idempotency_key, version, source, source_ref, created_by) VALUES (?, ?, 'OUTLET', ?, ?, ?, ?, ?, 'posted', 'EXTERNAL', ?, 1, 'hdattendance', ?, ?)`,
-        [id, ctx.accountId, outletId, day, wanted.amount, wanted.notes, `HDA-${hdaOutletId}-${day}`, sourceRef, sourceRef, ctx.actorId]);
+        idempotency_key, version, source, source_ref, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'posted', 'EXTERNAL', ?, 1, 'hdattendance', ?, ?)`,
+        [id, ctx.accountId, unitType, outletId, day, wanted.amount, wanted.notes, `HDA-${hdaOutletId}-${day}`, sourceRef, sourceRef, ctx.actorId]);
       await audit(id, null, after); counts.created++;
       return;
     }
-    const sameAmount = before.status === 'posted' && Number(before.accountId) === ctx.accountId && Number(before.outletId) === outletId && money(decimal(before.amount)) === wanted.amount;
+    const sameAmount = before.status === 'posted' && Number(before.accountId) === ctx.accountId && before.unitType === unitType && (before.outletId == null ? null : Number(before.outletId)) === outletId && money(decimal(before.amount)) === wanted.amount;
     if (sameAmount && before.notes === wanted.notes) return;
     // Only the description differs (HD Attendance renamed a position or an
     // outlet): inside a closed period that is no change worth reporting.
     if (sameAmount && ctx.closed(day)) return;
     if (skip()) return;
-    await conn.query(`UPDATE finance_transactions SET account_id = ?, unit_type = 'OUTLET', outlet_id = ?, amount = ?, notes = ?, status = 'posted', version = version + 1 WHERE id = ?`,
-      [ctx.accountId, outletId, wanted.amount, wanted.notes, before.id]);
+    await conn.query(`UPDATE finance_transactions SET account_id = ?, unit_type = ?, outlet_id = ?, amount = ?, notes = ?, status = 'posted', version = version + 1 WHERE id = ?`,
+      [ctx.accountId, unitType, outletId, wanted.amount, wanted.notes, before.id]);
     await audit(before.id, before, after); counts.updated++;
     return;
   }
@@ -141,10 +149,10 @@ async function rebuild(days: Day[], actorId: number | null, counts: Counts) {
   const connection = await pool.getConnection();
   try {
     await connection.beginTransaction();
-    const [mapRows] = await connection.query('SELECT hda_outlet_id AS id, outlet_id AS outletId FROM hdattendance_outlet_mappings WHERE outlet_id IS NOT NULL');
+    const [mapRows] = await connection.query('SELECT hda_outlet_id AS id, outlet_id AS outletId, to_warehouse AS toWarehouse FROM hdattendance_outlet_mappings WHERE outlet_id IS NOT NULL OR to_warehouse = 1');
     const [[account]] = await connection.query('SELECT id FROM finance_accounts WHERE code = ?', [SALARY_ACCOUNT]) as any;
     if (!account) throw new Error(`Kode akun ${SALARY_ACCOUNT} tidak ada di master akun.`);
-    const ctx: Ctx = { outletOf: new Map((mapRows as any[]).map(r => [Number(r.id), Number(r.outletId)])), accountId: Number(account.id), closed, actorId };
+    const ctx: Ctx = { outletOf: new Map((mapRows as any[]).map(r => [Number(r.id), Number(r.toWarehouse) === 1 ? 'WAREHOUSE' as const : Number(r.outletId)])), accountId: Number(account.id), closed, actorId };
     for (const d of unique) await rebuildDay(connection, d.hdaOutletId, d.date, ctx, counts);
     await connection.commit();
   } catch (error) {
@@ -159,7 +167,7 @@ async function rebuild(days: Day[], actorId: number | null, counts: Counts) {
 // is already mapped ("TMS Tamansari" follows "TMS TamanSari"). An ambiguous
 // name is never guessed; a pairing Finance set or cleared is never touched.
 export async function autoMatchHdaOutlets(executor: Query = pool) {
-  const [rows] = await executor.query('SELECT hda_outlet_id AS id, hda_outlet_name AS name FROM hdattendance_outlet_mappings WHERE outlet_id IS NULL AND matched_by IS NULL');
+  const [rows] = await executor.query('SELECT hda_outlet_id AS id, hda_outlet_name AS name FROM hdattendance_outlet_mappings WHERE outlet_id IS NULL AND to_warehouse = 0 AND matched_by IS NULL');
   if (!(rows as any[]).length) return 0;
   const [outletRows] = await executor.query('SELECT id, outlet_name AS name FROM outlets WHERE is_active = 1');
   const outlets = (outletRows as any[]).map(o => ({ id: Number(o.id), name: String(o.name) }));
@@ -297,17 +305,18 @@ async function runSync(input: Parameters<typeof syncHdAttendance>[0]): Promise<H
   }
 }
 
-export async function setHdaOutletMapping(hdaOutletId: number, outletId: number | null, actor: { id: number; name?: string }) {
+export async function setHdaOutletMapping(hdaOutletId: number, target: HdaTarget | null, actor: { id: number; name?: string }) {
+  const outletId = target === 'WAREHOUSE' ? null : target, toWarehouse = target === 'WAREHOUSE' ? 1 : 0;
   await ensureHdAttendanceSchema();
-  const [found] = await pool.query('SELECT hda_outlet_name AS name, outlet_id AS outletId FROM hdattendance_outlet_mappings WHERE hda_outlet_id = ?', [hdaOutletId]);
+  const [found] = await pool.query('SELECT hda_outlet_name AS name, outlet_id AS outletId, to_warehouse AS toWarehouse FROM hdattendance_outlet_mappings WHERE hda_outlet_id = ?', [hdaOutletId]);
   const before = (found as any[])[0];
   if (!before) throw new MappingError('Outlet HD Attendance tidak dikenal. Jalankan sinkron dulu.');
   if (outletId !== null) {
     const [outlets] = await pool.query('SELECT id FROM outlets WHERE id = ? AND is_active = 1', [outletId]);
     if (!(outlets as any[]).length) throw new MappingError('Outlet Warehouse tidak ditemukan atau nonaktif.');
   }
-  await pool.query("UPDATE hdattendance_outlet_mappings SET outlet_id = ?, matched_by = 'finance', updated_by = ? WHERE hda_outlet_id = ?", [outletId, actor.id, hdaOutletId]);
-  await logAdminActivity({ actorId: actor.id, actorName: actor.name || `user#${actor.id}`, action: 'FINANCE_HDATTENDANCE_OUTLET_MAPPING', targetType: 'hdattendance_outlet', targetId: hdaOutletId, details: { hdaOutletName: before.name, before: before.outletId, after: outletId } }).catch(() => {});
+  await pool.query("UPDATE hdattendance_outlet_mappings SET outlet_id = ?, to_warehouse = ?, matched_by = 'finance', updated_by = ? WHERE hda_outlet_id = ?", [outletId, toWarehouse, actor.id, hdaOutletId]);
+  await logAdminActivity({ actorId: actor.id, actorName: actor.name || `user#${actor.id}`, action: 'FINANCE_HDATTENDANCE_OUTLET_MAPPING', targetType: 'hdattendance_outlet', targetId: hdaOutletId, details: { hdaOutletName: before.name, before: Number(before.toWarehouse) === 1 ? 'WAREHOUSE' : before.outletId, after: target } }).catch(() => {});
   // Apply to the stored attendance of that outlet, without calling HD Attendance.
   const runId = await startRun({ trigger: 'mapping', actor });
   const counts = newCounts();
@@ -328,7 +337,7 @@ export async function hdAttendanceOverview(config: HdAttendanceConfig = hdAttend
   await ensureHdAttendanceSchema();
   let host: string | null = null;
   try { host = config.baseUrl ? new URL(config.baseUrl).origin : null; } catch { host = null; }
-  const [outlets] = await pool.query(`SELECT m.hda_outlet_id AS id, m.hda_outlet_name AS name, m.outlet_id AS outletId, o.outlet_name AS outletName, m.matched_by AS matchedBy,
+  const [outlets] = await pool.query(`SELECT m.hda_outlet_id AS id, m.hda_outlet_name AS name, m.outlet_id AS outletId, m.to_warehouse AS toWarehouse, o.outlet_name AS outletName, m.matched_by AS matchedBy,
     (SELECT COUNT(*) FROM hdattendance_records r WHERE r.hda_outlet_id = m.hda_outlet_id AND r.deleted_at IS NULL) AS recordCount
     FROM hdattendance_outlet_mappings m LEFT JOIN outlets o ON o.id = m.outlet_id ORDER BY m.hda_outlet_name`);
   const [runs] = await pool.query(`SELECT id, trigger_type AS triggerType, DATE_FORMAT(start_date, '%Y-%m-%d') AS startDate, DATE_FORMAT(end_date, '%Y-%m-%d') AS endDate,
@@ -337,7 +346,7 @@ export async function hdAttendanceOverview(config: HdAttendanceConfig = hdAttend
     FROM hdattendance_sync_runs ORDER BY id DESC LIMIT 30`);
   return {
     config: { enabled: config.enabled, host, keyConfigured: Boolean(config.apiKey), syncHour: config.syncHour, syncDays: config.syncDays, account: SALARY_ACCOUNT },
-    outlets: (outlets as any[]).map(r => ({ hdaOutletId: Number(r.id), hdaOutletName: r.name, outletId: r.outletId == null ? null : Number(r.outletId), outletName: r.outletName ?? null, matchedBy: r.matchedBy ?? null, recordCount: Number(r.recordCount) })),
+    outlets: (outlets as any[]).map(r => ({ hdaOutletId: Number(r.id), hdaOutletName: r.name, outletId: r.outletId == null ? null : Number(r.outletId), warehouse: Number(r.toWarehouse) === 1, outletName: r.outletName ?? null, matchedBy: r.matchedBy ?? null, recordCount: Number(r.recordCount) })),
     runs: (runs as any[]).map(({ startedMs, finishedMs, ...r }) => ({ ...r, id: Number(r.id), recordsFetched: Number(r.recordsFetched), created: Number(r.created), updated: Number(r.updated), voided: Number(r.voided), skippedClosed: Number(r.skippedClosed),
       startedAt: new Date(Number(startedMs)).toISOString(), finishedAt: finishedMs == null ? null : new Date(Number(finishedMs)).toISOString() })),
   };

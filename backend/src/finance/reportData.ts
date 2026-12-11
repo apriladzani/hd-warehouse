@@ -196,16 +196,23 @@ export async function loadReportInput(db: SelectExecutor, filter: Filter, option
   // HD Attendance salaries (LC01) arrive as ledger entries; what stays out of
   // them is flagged: attendance of an outlet not mapped yet, attendance without
   // a daily wage, a failed last sync.
-  if (outletScope && await probe('SELECT 1 FROM hdattendance_records r JOIN hdattendance_outlet_mappings m ON m.hda_outlet_id = r.hda_outlet_id LIMIT 0')) {
-    const rows = await db.select(`SELECT r.hda_outlet_name AS name, m.outlet_id AS outletId, COUNT(*) AS count,
+  // An HD Attendance outlet can also be mapped to Warehouse (to_warehouse).
+  if ((outletScope || warehouseScope) && await probe('SELECT 1 FROM hdattendance_records r JOIN hdattendance_outlet_mappings m ON m.hda_outlet_id = r.hda_outlet_id LIMIT 0')) {
+    const toWarehouse = await probe('SELECT to_warehouse FROM hdattendance_outlet_mappings LIMIT 0') ? 'MAX(m.to_warehouse)' : '0';
+    const rows = await db.select(`SELECT r.hda_outlet_name AS name, m.outlet_id AS outletId, ${toWarehouse} AS toWarehouse, COUNT(*) AS count,
       SUM(r.daily_wage IS NULL OR r.daily_wage <= 0) AS withoutWage
       FROM hdattendance_records r LEFT JOIN hdattendance_outlet_mappings m ON m.hda_outlet_id = r.hda_outlet_id
       WHERE r.deleted_at IS NULL AND r.status = 'present' AND r.attendance_date >= ? AND r.attendance_date <= ?
       GROUP BY r.hda_outlet_id, r.hda_outlet_name, m.outlet_id`, [filter.startDate, filter.endDate]);
     for (const r of rows) {
       const name = String(r.name ?? 'outlet tidak dikenal');
+      if (Number(r.toWarehouse) === 1) {
+        if (warehouseScope && Number(r.withoutWage) > 0) coverage.push({ unit: { type: 'WAREHOUSE' }, metrics: ['LC'], status: 'Partial', reason: `Warehouse: ${Number(r.withoutWage)} absensi HD Attendance tanpa upah harian (posisi karyawan belum diisi); belum dihitung ke gaji.` });
+        continue;
+      }
+      if (!outletScope) continue;
       if (r.outletId == null) {
-        if (!filter.outletIds) issues.push({ metrics: ['LC'], status: 'Partial', reason: `Absensi HD Attendance "${name}" (${Number(r.count)} hari kerja) belum dipetakan ke outlet Warehouse; gajinya belum dihitung (Pengaturan Finance → HD Attendance).` });
+        if (!filter.outletIds) issues.push({ metrics: ['LC'], status: 'Partial', reason: `Absensi HD Attendance "${name}" (${Number(r.count)} hari kerja) belum dipetakan ke outlet atau Warehouse; gajinya belum dihitung (Pengaturan Finance → HD Attendance).` });
         continue;
       }
       const outletId = id(r.outletId);

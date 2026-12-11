@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Info, RefreshCw } from 'lucide-react';
 import type { User } from '../types.ts';
 import { Button, StateMessage } from '../components/common/UI.tsx';
-import { ApiState, DetailView, EliminationNote, Filters, Issues, MetricTable, MissingInputs, Modal, Panel, Status, UnitTable } from './components.tsx';
+import { ApiState, DataFlag, DetailView, EliminationNote, Filters, Issues, MetricTable, MissingInputs, Modal, Panel, UnitTable } from './components.tsx';
 import { EntryManager } from './EntryManager.tsx';
 import { AccountSettings, HdAttendanceSettings, HdOutletSettings, OutletDisplaySettings } from './FinanceSettings.tsx';
 import { createFinanceClient } from './api.ts';
@@ -77,12 +77,12 @@ export function FinanceWorkspace({ currentUser, pathname }: { currentUser: User;
     {page !== 'settings' && <ApiState loading={remote.loading} error={remote.error} reload={reload} />}
     {accounts.error && <p role="alert">Master kode biaya: {accounts.error}</p>}
     {report?.sourceContext === 'test-fixture' && <p className="fn-notice" role="status">Sumber Finance saat ini adalah database fixture pengujian. Data ini bukan data operasional asli.</p>}
-    {page !== 'settings' && !remote.loading && report && !report.complete && <div className="fn-notice" role="status"><Info size={16} /><span>Sebagian komponen <strong>Partial</strong> atau <strong>Missing</strong>: angka yang tampil adalah jumlah data yang sudah ada. Klik komponen untuk melihat alasannya.</span></div>}
+    {page !== 'settings' && !remote.loading && report && !report.complete && <div className="fn-notice" role="status"><Info size={16} /><span>Sebagian data belum masuk (<span className="fn-flag fn-flag--inline" aria-hidden="true" /> tanda kuning): yang belum ada dihitung Rp0, yang sudah ada tetap dijumlahkan. Klik angkanya untuk melihat data apa yang belum masuk.</span></div>}
     {page !== 'settings' && report && <Issues report={report} />}
 
     {report && page === 'dashboard' && <>
       <MissingInputs report={report} keys={[...DC, ...DA]} />
-      <Panel title="Ringkasan per unit"><UnitTable report={report} keys={DASHBOARD_UNIT_KEYS} onDetail={open} total zeroMissing sharing /><EliminationNote report={report} /></Panel>
+      <Panel title="Ringkasan per unit"><UnitTable report={report} keys={DASHBOARD_UNIT_KEYS} onDetail={open} total sharing /><EliminationNote report={report} /></Panel>
     </>}
     {report && page === 'commercial-income' && <>
       <Panel title="Commercial Income"><MetricTable keys={COMMERCIAL} report={report} onDetail={key => open(key)} /><EliminationNote report={report} /><p className="fn-section-note">Outlet: SI dan SH dari laporan harian HD Outlet; COGS = barang yang di-approve Warehouse untuk outlet (qty disetujui × harga di request). Warehouse: SI = penjualan ke outlet (qty disetujui × harga); COGS = HPP saat approve. Request yang dibatalkan tidak dihitung. OI dari input Finance.</p></Panel>
@@ -101,9 +101,9 @@ export function FinanceWorkspace({ currentUser, pathname }: { currentUser: User;
       {!canEdit && inputPanel}
     </>}
     {report && page === 'profit-loss' && <>
-      <section className="fn-kpis fn-kpis--grid" aria-label="Total keseluruhan">{PL_TOTAL_KEYS.map(key => { const value = report.metrics[key]; return <button key={key} onClick={() => open(key)}><span>{key} · {LABELS[key]}</span><strong>{valueText(value)}</strong><Status value={value.status} /></button>; })}</section>
+      <section className="fn-kpis fn-kpis--grid" aria-label="Total keseluruhan">{PL_TOTAL_KEYS.map(key => { const value = report.metrics[key]; return <button key={key} className="fn-flagged" onClick={() => open(key)}><span>{key} · {LABELS[key]}</span><strong>{valueText(value)}</strong><DataFlag value={value} /></button>; })}</section>
       <Panel title={`Profit & Loss · ${modeLabel(filter.mode)}`} action={<ReportMenu disabled={remote.loading} onPrint={setPrintLayout} onExport={exportCsv} />}><MetricTable keys={PL} report={report} onDetail={key => open(key)} /><EliminationNote report={report} /></Panel>
-      <Panel title="Per unit · total keseluruhan"><UnitTable report={report} keys={PL} onDetail={open} total zeroMissing /></Panel>
+      <Panel title="Per unit · total keseluruhan"><UnitTable report={report} keys={PL} onDetail={open} total /></Panel>
       {printLayout && <PrintableFinanceReport report={report} keys={PL} layout={printLayout} onClose={() => setPrintLayout(null)} />}
     </>}
     {page === 'settings' && (canEdit

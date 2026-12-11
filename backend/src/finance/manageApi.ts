@@ -109,8 +109,9 @@ export function createFinanceManageRouter(authenticate: (req: Request) => Promis
   });
 
   router.put('/hdattendance/outlets/:hdaOutletId', async (req, res) => {
+    // outletId: an outlet id, "WAREHOUSE" (salary goes to Warehouse) or null.
     const hdaOutletId = Number(req.params.hdaOutletId), outletId = req.body?.outletId;
-    if (!Number.isSafeInteger(hdaOutletId) || hdaOutletId <= 0 || !(outletId === null || (Number.isSafeInteger(outletId) && outletId > 0))) { res.status(400).json({ error: 'Mapping outlet tidak valid.' }); return; }
+    if (!Number.isSafeInteger(hdaOutletId) || hdaOutletId <= 0 || !(outletId === null || outletId === 'WAREHOUSE' || (Number.isSafeInteger(outletId) && outletId > 0))) { res.status(400).json({ error: 'Mapping outlet tidak valid.' }); return; }
     try { res.json(await setHdaOutletMapping(hdaOutletId, outletId, actorOf(res))); } catch (error) { fail(res, error, 'Mapping outlet gagal disimpan.'); }
   });
 

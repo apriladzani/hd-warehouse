@@ -3,7 +3,14 @@ import { X, RefreshCw, ChevronRight, Database, Info, Paperclip } from 'lucide-re
 import { Button, StateMessage } from '../components/common/UI.tsx';
 import { FORMULA_TEXT, LABELS, TOTAL_ROWS, modeLabel, unitLabel, unavailableValue, valueText, formatMoney, sourceText, type Detail, type Metric, type Value, type Filter, type Report, type OutletOption, type Unit } from './model.ts';
 
-export function Status({ value = 'Missing' }: { value?: string }) { return <span className={`fn-status fn-status--${value.toLowerCase()}`}>{value}</span>; }
+export function Status({ value = 'Missing' }: { value?: string }) { return <span className={`fn-status fn-status--${value.toLowerCase()}`}>{value === 'Missing' ? 'Data missing' : value}</span>; }
+// Yellow mark in the corner of a card or cell whose data is not complete yet
+// (Missing: nothing in, counted Rp0; Partial: part of it in). Nothing when complete.
+export function DataFlag({ value }: { value?: Value }) {
+  if (!value || value.status === 'Available') return null;
+  const text = `${value.status === 'Missing' ? 'Data missing — dihitung Rp0' : 'Data belum lengkap — angka dari data yang sudah ada'}${value.reasons.length ? `: ${value.reasons.join(' ')}` : ''}`;
+  return <span className="fn-flag" title={text} aria-label={text} role="img" />;
+}
 export function Panel({ title, children, action }: { title: string; children: React.ReactNode; action?: React.ReactNode }) {
   return <section className="hd-surface fn-panel"><header className="fn-panel-heading"><h2>{title}</h2>{action}</header>{children}</section>;
 }
@@ -86,29 +93,24 @@ function useSharing() {
 
 // `total` adds the Total keseluruhan column: the filter's total, the same
 // number as the component tables (Keseluruhan leaves internal sales out).
-// `zeroMissing` shows a component that still misses data (today not yet in)
-// with the sum of what is there, missing days as 0, instead of "—".
 // `sharing` adds the Sharing Profit 1 and 2 rows under the codes.
-export function UnitTable({ report, keys = ['SI', 'CI', 'DC', 'EBITDA', 'EBIT'], onDetail, total = false, zeroMissing = false, sharing = false }: { report: Report | null; keys?: Metric[]; onDetail: (key: Metric, unit: Unit | null) => void; total?: boolean; zeroMissing?: boolean; sharing?: boolean }) {
+export function UnitTable({ report, keys = ['SI', 'CI', 'DC', 'EBITDA', 'EBIT'], onDetail, total = false, sharing = false }: { report: Report | null; keys?: Metric[]; onDetail: (key: Metric, unit: Unit | null) => void; total?: boolean; sharing?: boolean }) {
   const [percents, setPercent] = useSharing();
   if (!report?.byUnit.length) return <StateMessage>Tidak ada unit pada filter ini.</StateMessage>;
   // Codes run down the rows, units run across the columns.
   const units = report.byUnit.map(row => ({ row, name: unitLabel(row.unit, report.outlets) }));
   const cell = (key: Metric, value: Value | undefined, unit: Unit | null, name: string) => {
     const v = value ?? unavailableValue;
-    const missing = v.status === 'Missing';
     // The backend keeps the sum of what has come in even when part of the
     // period is still missing: that sum is shown, what is missing counts as 0.
-    return <button className="fn-value-link" onClick={() => onDetail(key, unit)} aria-label={`${key} ${name}`}>
-      <span>{zeroMissing && missing ? formatMoney(v.amount ?? '0') : valueText(v)}</span>
-      {v.status !== 'Available' && !(zeroMissing && missing) && <Status value={v.status} />}
+    return <button className="fn-value-link fn-flagged" onClick={() => onDetail(key, unit)} aria-label={`${key} ${name}`}>
+      <span>{valueText(v)}</span><DataFlag value={v} />
     </button>;
   };
   const percentOf = (id: string) => percents[id] === undefined ? DEFAULT_SHARING_PERCENT : parsePercent(percents[id]);
   const shareCell = (value: Value | undefined, percent: number | null) => {
     const v = value ?? unavailableValue;
-    const usable = v.amount !== null && (v.status === 'Available' || zeroMissing);
-    return percent === null || !usable ? '—' : formatMoney(shareOf(v.amount, percent));
+    return percent === null ? '—' : formatMoney(shareOf(v.amount ?? '0', percent));
   };
   const label = (key: Metric) => <th scope="row" title={LABELS[key]}>{key} <span className="fn-formula">{LABELS[key]}</span></th>;
   return <div className="fn-table-wrap"><table className="fn-table fn-pivot"><thead><tr><th>Kode</th>{units.map(({ name }) => <th key={name} className="fn-right">{name}</th>)}{total && <th className="fn-right fn-grand">Total keseluruhan</th>}</tr></thead><tbody>{keys.map(key =>

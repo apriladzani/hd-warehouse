@@ -1648,6 +1648,40 @@ test('HD Attendance: Cisalak 17 Nov salary = present days × daily wage into LC0
   });
 });
 
+test('HD Attendance: an outlet mapped to Warehouse books its salary on Warehouse, like an outlet; mapping back moves it', async () => {
+  await withApi(async ({ connection, base }) => {
+    const { syncHdAttendance, setHdaOutletMapping } = await import('../src/finance/hdAttendanceSync.ts');
+    await withCisalak(connection);
+    const finance = await financeClient(connection, base);
+    const day = () => [present(1, 42), present(5, 43, 10)];
+    await syncHdAttendance({ startDate: CISALAK_DAY, endDate: CISALAK_DAY, trigger: 'manual', client: fakeHdAttendance(day) });
+    const put = async (outletId: unknown) => {
+      const response = await fetch(`${base}/api/finance/v2/manage/hdattendance/outlets/10`, { method: 'PUT', body: JSON.stringify({ outletId }),
+        headers: { 'content-type': 'application/json', origin: base, cookie: [...finance.cookies].map(([k, v]) => `${k}=${v}`).join('; ') } });
+      return { status: response.status, body: await response.json() };
+    };
+    assert.equal((await put('GUDANG')).status, 400);
+    const mapped = await put('WAREHOUSE');
+    assert.equal(mapped.status, 200); assert.equal(mapped.body.created, 1);
+    const [[entry]] = await connection.query("SELECT unit_type, outlet_id, CAST(amount AS CHAR) AS amount FROM finance_transactions WHERE source_ref = ?", [`hda:10:${CISALAK_DAY}:LC01`]);
+    assert.deepEqual([entry.unit_type, entry.outlet_id, entry.amount], ['WAREHOUSE', null, '80000.000000']);
+    let report = (await finance.call('GET', `/api/finance/v2/report?mode=WAREHOUSE&startDate=${CISALAK_DAY}&endDate=${CISALAK_DAY}`)).body;
+    assert.equal(report.byUnit.find((u: any) => u.unit.type === 'WAREHOUSE').metrics.LC.amount, '80000.000000');
+    report = (await finance.call('GET', `/api/finance/v2/report?mode=ALL&startDate=${CISALAK_DAY}&endDate=${CISALAK_DAY}`)).body;
+    assert.ok(!report.issues.some((i: any) => /CSK 2 Cisalak/.test(i.reason)), 'mapped to Warehouse is mapped');
+    const overview = (await finance.call('GET', '/api/finance/v2/manage/hdattendance')).body;
+    assert.equal(overview.outlets.find((o: any) => o.hdaOutletId === 10).warehouse, true);
+    // A later sync keeps it on Warehouse (the auto-match leaves a Finance choice alone).
+    const again = await syncHdAttendance({ startDate: CISALAK_DAY, endDate: CISALAK_DAY, trigger: 'manual', client: fakeHdAttendance(day) });
+    assert.deepEqual([again.created, again.updated, again.voided], [0, 0, 0]);
+    // Back to an outlet: the same entry moves, no duplicate.
+    const back = await setHdaOutletMapping(10, 3, { id: 1, name: 'Finance' });
+    assert.equal(back.updated, 1);
+    const [moved] = await connection.query("SELECT unit_type, outlet_id FROM finance_transactions WHERE source_ref = ? AND status = 'posted'", [`hda:10:${CISALAK_DAY}:LC01`]);
+    assert.deepEqual((moved as any[]).map(r => [r.unit_type, r.outlet_id]), [['OUTLET', 3]]);
+  });
+});
+
 test('HD Attendance: a renamed position in a closed period is not a change; a new wage there is still skipped and reported', async () => {
   await withApi(async ({ connection, warehouse }) => {
     const { syncHdAttendance } = await import('../src/finance/hdAttendanceSync.ts');

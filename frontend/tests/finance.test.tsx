@@ -42,7 +42,7 @@ test('Rupiah display rounds only presentation and handles large decimals exactly
   assert.equal(formatMoney('9007199254740993.123456'), 'Rp9.007.199.254.740.993');
   assert.equal(formatMoney('-1000.010000'), '−Rp1.000');
   assert.equal(formatMoney('0.000000'), 'Rp0'); assert.equal(formatMoney(null), '—');
-  for (const status of ['Missing', 'Unmapped', 'Error'] as const) assert.equal(valueText({ amount: null, status, reasons: [] }), '—');
+  for (const status of ['Missing', 'Unmapped', 'Error'] as const) assert.equal(valueText({ amount: null, status, reasons: [] }), 'Rp0');
 });
 test('Finance entry withholds Warehouse content until existing gate verifies and denies other roles', () => {
   const renderRole = (role: User['role']) => renderToStaticMarkup(<FinanceEntry currentUser={{ ...user, role }} pathname={financePath('commercial-income')} onBack={() => {}} />);

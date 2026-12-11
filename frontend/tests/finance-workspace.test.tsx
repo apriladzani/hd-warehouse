@@ -67,14 +67,16 @@ test('SI and COGS codes added by Finance can be typed in; the synced SI code can
   assert.ok(html.includes('SI – Sales Income'), 'SI is offered once it has a Finance code');
 });
 
-test('Partial shows the known sum with its status; Missing shows no number', () => {
+test('Partial shows the known sum; Missing shows Rp0 with its status, never a dash', () => {
   const partial = { amount: '891500.000000', status: 'Partial' as const, reasons: ['Cisalak: data outlet belum lengkap'] };
   assert.equal(valueText(partial), 'Rp891.500');
-  assert.equal(valueText({ ...partial, status: 'Missing' }), '—');
+  assert.equal(valueText({ ...partial, status: 'Missing' }), 'Rp891.500');
+  assert.equal(valueText({ amount: null as any, status: 'Missing', reasons: [] }), 'Rp0');
+  assert.equal(valueText(undefined), 'Rp0');
   const r = buildReport(filter, { outlets: [{ id: 3, code: 'CSL', name: 'Cisalak', isActive: true }], facts: [], issues: [{ metrics: ['SI'], status: 'Partial', reason: 'Sinkron HD Outlet terakhir gagal; data lama tetap dipakai.' }],
     coverage: [{ unit: cisalak, metrics: ['SI', 'SH', 'LC'], status: 'Missing', reason: 'Cisalak: laporan harian HD Outlet belum masuk.' }] });
   const html = renderToStaticMarkup(<MetricTable keys={['SI']} report={{ ...r, hdOutlet: { enabled: true, lastSync: null } }} onDetail={() => {}} />);
-  assert.ok(html.includes('fn-status--missing')); assert.ok(!html.includes('Rp0'));
+  assert.ok(html.includes('fn-status--missing')); assert.ok(html.includes('Data missing')); assert.ok(html.includes('Rp0'));
   assert.ok(renderToStaticMarkup(<Issues report={{ ...r, hdOutlet: { enabled: true, lastSync: null } }} />).includes('Sinkron HD Outlet terakhir gagal'));
 });
 
@@ -193,9 +195,9 @@ test('per-unit total: a component without data shows Rp0, not Missing; the dashb
     coverage: [{ unit: cisalak, metrics: ['SI', 'SH', 'LC'], status: 'Missing', reason: 'Cisalak: laporan harian HD Outlet belum masuk.' }] });
   const report = { ...r, hdOutlet: { enabled: true, lastSync: null } };
   const plain = renderToStaticMarkup(<UnitTable report={report} keys={['SI', 'EBIT']} onDetail={() => {}} total />);
-  assert.ok(plain.includes('fn-status--missing'), 'without zeroMissing the gap still shows');
-  const zero = renderToStaticMarkup(<UnitTable report={report} keys={['SI', 'EBIT', 'EBITDA']} onDetail={() => {}} total zeroMissing sharing />);
-  assert.ok(!zero.includes('fn-status--missing'));
+  const zero = renderToStaticMarkup(<UnitTable report={report} keys={['SI', 'EBIT', 'EBITDA']} onDetail={() => {}} total sharing />);
+  assert.ok(zero.includes('class="fn-flag"'), 'a yellow mark says data is missing');
+  assert.match(zero, /Data missing — dihitung Rp0: Cisalak: laporan harian HD Outlet belum masuk/);
   assert.ok(!zero.includes('>—<'), 'no dash');
   assert.ok(zero.includes('Rp0'));
   for (const text of ['Sharing Profit 1', '= EBITDA ×', 'Sharing Profit 2', '= EBIT ×', 'aria-label="Persen Sharing Profit 1"', 'value="30"']) assert.ok(zero.includes(text), text);
@@ -203,16 +205,18 @@ test('per-unit total: a component without data shows Rp0, not Missing; the dashb
   // EBITDA 1.000.000 and EBIT 500.000: 30% of each.
   const profit = buildReport(filter, { outlets: [{ id: 3, code: 'CSL', name: 'Cisalak', isActive: true }], issues: [], coverage: [],
     facts: [fact('1', 'SI', 'SI', '1000000.000000', 'HD Outlet API'), fact('2', 'DA', 'DA', '500000.000000', 'HD Outlet API')] });
-  const shared = renderToStaticMarkup(<UnitTable report={{ ...profit, hdOutlet: { enabled: true, lastSync: null } }} keys={['EBITDA', 'EBIT']} onDetail={() => {}} total zeroMissing sharing />);
+  const shared = renderToStaticMarkup(<UnitTable report={{ ...profit, hdOutlet: { enabled: true, lastSync: null } }} keys={['EBITDA', 'EBIT']} onDetail={() => {}} total sharing />);
   const ebitda = Number(profit.metrics.EBITDA.amount), ebit = Number(profit.metrics.EBIT.amount);
   for (const value of [ebitda * 0.3, ebit * 0.3]) assert.ok(shared.includes(formatMoney(String(value))), `30% = ${value}`);
   // Days already in are added; the day still missing counts as 0.
   const partly = buildReport(filter, { outlets: [{ id: 3, code: 'CSL', name: 'Cisalak', isActive: true }], issues: [],
     facts: [fact('1', 'SI', 'SI', '891500.000000', 'HD Outlet API')],
     coverage: [{ unit: cisalak, metrics: ['SI'], status: 'Missing', reason: 'Cisalak: laporan hari ini belum masuk.' }] });
-  const summed = renderToStaticMarkup(<UnitTable report={{ ...partly, hdOutlet: { enabled: true, lastSync: null } }} keys={['SI']} onDetail={() => {}} total zeroMissing />);
+  const summed = renderToStaticMarkup(<UnitTable report={{ ...partly, hdOutlet: { enabled: true, lastSync: null } }} keys={['SI']} onDetail={() => {}} total />);
   assert.equal((summed.match(/Rp891\.500/g) ?? []).length, 2, 'Cisalak and the total show what is already in');
   assert.ok(!summed.includes('fn-status--missing'));
+  const complete = renderToStaticMarkup(<UnitTable report={{ ...buildReport(filter, { outlets: [{ id: 3, code: 'CSL', name: 'Cisalak', isActive: true }], issues: [], coverage: [], facts: [fact('1', 'SI', 'SI', '1000.000000', 'HD Outlet API')] }), hdOutlet: { enabled: true, lastSync: null } }} keys={['SI']} onDetail={() => {}} total />);
+  assert.match(complete, /aria-label="SI Cisalak"><span>Rp1\.000<\/span><\/button>/, 'complete data has no mark');
   assert.deepEqual(['30', '30%', '12,5', ' 100 ', '', 'abc', '101', '-5'].map(parsePercent), [30, 30, 12.5, 100, null, null, null, null]);
   assert.equal(shareOf('1000000.000000', 30), '300000.000000');
   assert.equal(shareOf('1000000.000000', 70), '700000.000000');
