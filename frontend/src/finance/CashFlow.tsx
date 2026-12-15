@@ -113,6 +113,9 @@ type Draft = typeof empty & { id?: string; version?: number };
 
 export function CashFlowPage({ filter, onFilter, outlets, canEdit }: { filter: Filter; onFilter: (f: Filter) => void; outlets: OutletOption[]; canEdit: boolean }) {
   const [category, setCategory] = useState('');
+  // The list of transactions is long: closed until asked for (picking a kind in the report opens it).
+  const [showLines, setShowLines] = useState(false);
+  const pick = (c: string) => { setCategory(c); setShowLines(true); };
   const [data, setData] = useState<CashFlowData | null>(null), [error, setError] = useState(''), [loading, setLoading] = useState(false), [revision, setRevision] = useState(0);
   const [draft, setDraft] = useState<Draft | null>(null), [busy, setBusy] = useState(false), [formError, setFormError] = useState(''), [notice, setNotice] = useState('');
   const [trail, setTrail] = useState<{ title: string; rows: any[] } | null>(null);
@@ -190,7 +193,7 @@ export function CashFlowPage({ filter, onFilter, outlets, canEdit }: { filter: F
         <tr className="fn-total-row"><th scope="row">Total</th><td className="fn-money">{formatMoney(data.opening.total)}</td><td className="fn-money">{formatMoney(data.totalReceipts.total)}</td><td className="fn-money">{formatMoney(data.totalPayments.total)}</td><td className="fn-money">Rp0</td><td className="fn-money">{formatMoney(data.closing.total)}</td></tr>
       </tbody></table></div></Panel>
 
-      <Panel title="Laporan Cash Flow"><CashFlowStatement data={data} onPick={setCategory} /></Panel>
+      <Panel title="Laporan Cash Flow"><CashFlowStatement data={data} onPick={pick} /></Panel>
 
       {data.salesInfo && <SalesInfoPanel info={data.salesInfo} />}
       {data.vendor !== undefined && <VendorInfoPanel info={data.vendor} />}
@@ -201,7 +204,7 @@ export function CashFlowPage({ filter, onFilter, outlets, canEdit }: { filter: F
         {!data.byOutlet.length && <tr><td colSpan={4}>Tidak ada transaksi pada filter ini.</td></tr>}
       </tbody></table></div></Panel>
 
-      <Panel title={`Transaksi (${data.lines.length})`}><div className="fn-table-wrap"><table className="fn-table"><thead><tr><th>Tanggal</th><th>Jenis</th><th>Uraian</th><th>Outlet</th><th>Kas</th><th className="fn-right">Masuk</th><th className="fn-right">Keluar</th><th>Sumber</th><th>Referensi</th>{canEdit && <th>Aksi</th>}</tr></thead><tbody>
+      <Panel title={`Transaksi (${data.lines.length})`} action={<Button aria-expanded={showLines} onClick={() => setShowLines(v => !v)}>{showLines ? 'Sembunyikan' : 'Tampilkan'}</Button>}>{!showLines ? <p className="fn-section-note fn-muted">Daftar {data.lines.length} transaksi disembunyikan. Klik <strong>Tampilkan</strong>, atau klik nama jenis di Laporan Cash Flow untuk melihat transaksinya saja.</p> : <><div className="fn-table-wrap"><table className="fn-table"><thead><tr><th>Tanggal</th><th>Jenis</th><th>Uraian</th><th>Outlet</th><th>Kas</th><th className="fn-right">Masuk</th><th className="fn-right">Keluar</th><th>Sumber</th><th>Referensi</th>{canEdit && <th>Aksi</th>}</tr></thead><tbody>
         {data.lines.slice(0, 1000).map(l => <tr key={l.id}><td>{l.date}</td><td>{CATEGORY_LABEL[l.category]}</td><td className="fn-wrap">{l.label}{l.notes && <span className="fn-formula"> · {l.notes}</span>}</td><td>{l.outletName ?? '—'}</td>
           <td>{CASH_ACCOUNTS[l.account]}{l.toAccount ? ` → ${CASH_ACCOUNTS[l.toAccount]}` : ''}</td>
           <td className="fn-money">{signed(l) === 'in' || l.category === 'TRANSFER' ? formatMoney(l.amount) : ''}</td><td className="fn-money">{signed(l) === 'out' || l.category === 'TRANSFER' ? formatMoney(l.amount) : ''}</td>
@@ -209,7 +212,7 @@ export function CashFlowPage({ filter, onFilter, outlets, canEdit }: { filter: F
           {canEdit && <td>{l.manual ? <div className="fn-actions"><Button variant="ghost" aria-label={`Ubah ${l.label}`} onClick={() => { setFormError(''); edit(l); }}><Pencil size={13} /></Button><Button variant="ghost" aria-label={`Hapus ${l.label}`} onClick={() => setRemove(l)}><Trash2 size={13} /></Button><Button variant="ghost" aria-label={`Riwayat ${l.label}`} onClick={() => showHistory(l)}><History size={13} /></Button></div> : <span className="fn-muted">otomatis</span>}</td>}
         </tr>)}
         {!data.lines.length && <tr><td colSpan={canEdit ? 10 : 9}>Tidak ada transaksi pada filter ini.</td></tr>}
-      </tbody></table></div>{data.lines.length > 1000 && <p className="fn-muted fn-section-note">Menampilkan 1000 dari {data.lines.length} transaksi; export CSV untuk semuanya.</p>}</Panel>
+      </tbody></table></div>{data.lines.length > 1000 && <p className="fn-muted fn-section-note">Menampilkan 1000 dari {data.lines.length} transaksi; export CSV untuk semuanya.</p>}</>}</Panel>
 
       <OpeningBalances canEdit={canEdit} onChanged={reload} defaultDate={filter.startDate} />
     </>}
