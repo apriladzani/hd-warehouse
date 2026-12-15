@@ -15,7 +15,7 @@ export type OutletOption = { id: number; name: string; isActive?: boolean };
 export const PAGES = [
   ['dashboard', 'Dashboard Finance'], ['commercial-income', 'Commercial Income'],
   ['distribution-cost', 'Distribution Cost'], ['depreciation-amortization', 'Depreciation & Amortization'],
-  ['profit-loss', 'Profit & Loss'], ['settings', 'Pengaturan Finance'],
+  ['profit-loss', 'Profit & Loss'], ['cash-flow', 'Cash Flow'], ['settings', 'Pengaturan Finance'],
 ] as const;
 export type FinancePage = typeof PAGES[number][0];
 export const financePath = (page: FinancePage) => `/warehouse/finance/${page}`;

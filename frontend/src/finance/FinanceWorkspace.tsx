@@ -4,6 +4,7 @@ import type { User } from '../types.ts';
 import { Button, StateMessage } from '../components/common/UI.tsx';
 import { ApiState, DataFlag, DetailView, EliminationNote, Filters, Issues, MetricTable, MissingInputs, Modal, Panel, UnitTable } from './components.tsx';
 import { EntryManager } from './EntryManager.tsx';
+import { CashFlowPage } from './CashFlow.tsx';
 import { AccountSettings, HdAttendanceSettings, HdOutletSettings, OutletDisplaySettings } from './FinanceSettings.tsx';
 import { createFinanceClient } from './api.ts';
 import { PrintableFinanceReport, ReportMenu, type ReportLayout } from './PrintableFinanceReport.tsx';
@@ -72,13 +73,14 @@ export function FinanceWorkspace({ currentUser, pathname }: { currentUser: User;
 
   return <div className="fn-workspace">
     <header className="fn-heading"><div><p className="fn-eyebrow">FINANCE · HD WAREHOUSE</p><h1>{title}</h1><p className="fn-muted">Sumber: input Finance, transaksi Warehouse, dan laporan harian HD Outlet. Dihitung di backend per outlet dan periode.</p>{report && <HdOutletState report={report} />}</div><Button onClick={reload} disabled={remote.loading}><RefreshCw size={14} />Muat ulang</Button></header>
-    {page !== 'settings' && <Filters filter={filter} onChange={setFilter} outlets={outlets} />}
+    {page !== 'settings' && <Filters key={`${filter.startDate}|${filter.endDate}`} filter={filter} onChange={setFilter} outlets={outlets} hideMode={page === 'cash-flow'} />}
     {canEdit && inputPanel}
     {page !== 'settings' && <ApiState loading={remote.loading} error={remote.error} reload={reload} />}
     {accounts.error && <p role="alert">Master kode biaya: {accounts.error}</p>}
     {report?.sourceContext === 'test-fixture' && <p className="fn-notice" role="status">Sumber Finance saat ini adalah database fixture pengujian. Data ini bukan data operasional asli.</p>}
-    {page !== 'settings' && !remote.loading && report && !report.complete && <div className="fn-notice" role="status"><Info size={16} /><span>Sebagian data belum masuk (<span className="fn-flag fn-flag--inline" aria-hidden="true" /> tanda kuning): yang belum ada dihitung Rp0, yang sudah ada tetap dijumlahkan. Klik angkanya untuk melihat data apa yang belum masuk.</span></div>}
-    {page !== 'settings' && report && <Issues report={report} />}
+    {page !== 'settings' && page !== 'cash-flow' && !remote.loading && report && !report.complete && <div className="fn-notice" role="status"><Info size={16} /><span>Sebagian data belum masuk (<span className="fn-flag fn-flag--inline" aria-hidden="true" /> tanda kuning): yang belum ada dihitung Rp0, yang sudah ada tetap dijumlahkan. Klik angkanya untuk melihat data apa yang belum masuk.</span></div>}
+    {page !== 'settings' && page !== 'cash-flow' && report && <Issues report={report} />}
+    {page === 'cash-flow' && (canEdit ? <CashFlowPage filter={filter} onFilter={setFilter} outlets={outlets} canEdit={canEdit} /> : <StateMessage>Cash Flow hanya untuk role Finance.</StateMessage>)}
 
     {report && page === 'dashboard' && <>
       <MissingInputs report={report} keys={[...DC, ...DA]} />

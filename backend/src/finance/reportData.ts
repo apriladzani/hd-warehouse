@@ -54,7 +54,7 @@ export async function loadReportInput(db: SelectExecutor, filter: Filter, option
   // Ledger: Finance manual entries and entries synced from HD Outlet, posted only.
   if (tables.has('finance_transactions') && tables.has('finance_accounts')) {
     const columns = new Set<string>();
-    for (const column of ['source', 'attachment_path']) if (await probe(`SELECT ${column} FROM finance_transactions LIMIT 0`)) columns.add(column);
+    for (const column of ['source', 'attachment_path', 'source_ref']) if (await probe(`SELECT ${column} FROM finance_transactions LIMIT 0`)) columns.add(column);
     const conditions = ["t.status = 'posted'", 't.transaction_date >= ?', 't.transaction_date <= ?'];
     const params: unknown[] = [filter.startDate, filter.endDate];
     if (filter.mode === 'WAREHOUSE') conditions.push("t.unit_type = 'WAREHOUSE'");
@@ -62,7 +62,7 @@ export async function loadReportInput(db: SelectExecutor, filter: Filter, option
     if (outletScope && selectedIds) { conditions.push(`(t.unit_type = 'WAREHOUSE' OR t.outlet_id IN (${selectedIds.map(() => '?').join(',')}))`); params.push(...selectedIds); }
     const rows = await db.select(`SELECT CAST(t.id AS CHAR) AS id, a.code AS accountCode, a.name AS accountName, a.metric, t.unit_type AS unitType, t.outlet_id AS outletId,
       CAST(t.amount AS CHAR) AS amount, DATE_FORMAT(t.transaction_date, '%Y-%m-%d') AS date, t.notes, t.evidence_reference AS reference,
-      ${columns.has('source') ? 't.source' : "'manual'"} AS source, ${columns.has('attachment_path') ? 't.attachment_path' : 'NULL'} AS attachment
+      ${columns.has('source') ? 't.source' : "'manual'"} AS source, ${columns.has('attachment_path') ? 't.attachment_path' : 'NULL'} AS attachment, ${columns.has('source_ref') ? 't.source_ref' : 'NULL'} AS sourceRef
       FROM finance_transactions t JOIN finance_accounts a ON a.id = t.account_id WHERE ${conditions.join(' AND ')} ORDER BY t.transaction_date, t.id`, params);
     for (const row of rows) {
       const metric = text(row, 'metric') as BaseMetric;
@@ -73,7 +73,7 @@ export async function loadReportInput(db: SelectExecutor, filter: Filter, option
         id: `L:${text(row, 'id')}`, kind: 'ledger', metric, accountCode: text(row, 'accountCode'), accountName: text(row, 'accountName'), amount, date: text(row, 'date'),
         unit: row.unitType === 'WAREHOUSE' ? { type: 'WAREHOUSE' } : { type: 'OUTLET', outletId: id(row.outletId) },
         source: row.source === 'hdoutlet' ? 'HD Outlet API' : row.source === 'hdattendance' ? 'HD Attendance API' : 'Finance manual', reference: String(row.reference ?? ''), notes: String(row.notes ?? ''),
-        attachment: row.attachment == null ? null : String(row.attachment),
+        attachment: row.attachment == null ? null : String(row.attachment), sourceRef: row.sourceRef == null ? null : String(row.sourceRef),
       });
     }
   }

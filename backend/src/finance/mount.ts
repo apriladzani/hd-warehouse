@@ -2,7 +2,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadFinanceEnvironment } from './environment.ts';
 import type { Express } from 'express';
-import { createFinanceRouter } from './router.ts';
+import { createFinanceRouter, todayJakarta } from './router.ts';
+import { createCashFlowRouter } from './cashFlow.ts';
 import { createFinanceReadDatabase } from './readOnlyConnection.ts';
 import { createFinanceReadAuthenticator } from './authentication.ts';
 import type { SelectExecutor } from './selectExecutor.ts';
@@ -35,6 +36,7 @@ export function mountFinanceReadOnly(app: Express, db: SelectExecutor = createFi
   if (transactions) {
     app.use('/api/finance/v2/transactions', createTransactionRouter(transactions, actor, trustedOrigins(), attachmentDir));
     app.use('/api/finance/v2/manage', createFinanceManageRouter(actor, trustedOrigins()));
+    app.use('/api/finance/v2/cashflow', createCashFlowRouter(db, actor, trustedOrigins(), { today: todayJakarta, hdOutletEnabled: () => hdOutletConfig().enabled }));
   }
   app.use('/api/finance/v2', createFinanceRouter({
     db,

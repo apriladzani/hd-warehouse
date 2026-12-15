@@ -31,6 +31,8 @@ export type Fact = {
   id: string; kind: 'ledger' | 'cogs' | 'sale'; metric: BaseMetric; accountCode: string; accountName: string;
   amount: string; date: string; unit: Unit; source: SourceLabel; reference: string; notes: string;
   attachment: string | null;
+  // Ledger rows: finance_transactions.source_ref (hdo:<report>:SI …), for Cash Flow.
+  sourceRef?: string | null;
 };
 // How complete a unit's components are for the period.
 export type Coverage = { unit: Unit; metrics: Metric[]; status: Exclude<DataStatus, 'Available'>; reason: string };

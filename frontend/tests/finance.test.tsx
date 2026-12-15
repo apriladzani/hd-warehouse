@@ -14,8 +14,9 @@ const filter: Filter = { mode: 'WAREHOUSE', startDate: '2026-10-01', endDate: '2
 const user = { id: 99, name: 'Test Fixture', email: 'fixture@example.invalid', role: 'FINANCE' as const };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
-test('six Finance deep links resolve and unknown/cross-role paths are excluded', () => {
-  assert.equal(PAGES.length, 6);
+test('seven Finance deep links (Cash Flow included) resolve and unknown/cross-role paths are excluded', () => {
+  assert.equal(PAGES.length, 7);
+  assert.ok(PAGES.some(([page]) => page === 'cash-flow'));
   assert.ok(!PAGES.some(([page]) => (page as string) === 'reports'), 'Laporan Keuangan lives in Profit & Loss');
   assert.equal(isFinancePath('/warehouse/finance/reports'), true); assert.equal(financePage('/warehouse/finance/reports'), 'profit-loss');
   assert.equal(isFinancePath('/warehouse/finance/toString'), false);

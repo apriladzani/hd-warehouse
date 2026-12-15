@@ -35,7 +35,7 @@ export function Modal({ title, children, onClose, wide = false }: { title: strin
   return <div className="fn-modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}><div ref={ref} className={`fn-modal hd-surface${wide ? ' fn-modal--wide' : ''}`} role="dialog" aria-modal="true" aria-labelledby="fn-modal-title"><header className="fn-panel-heading"><h2 id="fn-modal-title">{title}</h2><Button aria-label="Tutup" onClick={onClose}><X size={16} /></Button></header><div className="fn-modal-body">{children}</div></div></div>;
 }
 
-export function Filters({ filter, onChange, outlets }: { filter: Filter; onChange: (filter: Filter) => void; outlets: OutletOption[] }) {
+export function Filters({ filter, onChange, outlets, hideMode = false }: { filter: Filter; onChange: (filter: Filter) => void; outlets: OutletOption[]; hideMode?: boolean }) {
   const [start, setStart] = useState(filter.startDate), [end, setEnd] = useState(filter.endDate);
   const invalid = !start || !end || start > end;
   const toggle = (id: number) => {
@@ -45,7 +45,7 @@ export function Filters({ filter, onChange, outlets }: { filter: Filter; onChang
   };
   const chosen = filter.outletIds?.map(id => unitLabel({ type: 'OUTLET', outletId: id }, outlets));
   return <section className="hd-surface fn-filters" aria-label="Filter Finance bersama">
-    <div className="fn-filter-top"><div className="fn-segments" role="group" aria-label="Tampilan">{(['ALL', 'OUTLET', 'WAREHOUSE'] as const).map(mode => <button type="button" key={mode} aria-pressed={filter.mode === mode} onClick={() => onChange({ ...filter, mode })}>{modeLabel(mode)}</button>)}</div><span className="fn-muted">Periode bisnis · Asia/Jakarta</span></div>
+    <div className="fn-filter-top">{hideMode ? <span className="fn-muted">Cash Flow: seluruh perusahaan (outlet + Warehouse)</span> : <div className="fn-segments" role="group" aria-label="Tampilan">{(['ALL', 'OUTLET', 'WAREHOUSE'] as const).map(mode => <button type="button" key={mode} aria-pressed={filter.mode === mode} onClick={() => onChange({ ...filter, mode })}>{modeLabel(mode)}</button>)}</div>}<span className="fn-muted">Periode bisnis · Asia/Jakarta</span></div>
     <form className="fn-filter-fields" onSubmit={e => { e.preventDefault(); if (!invalid) onChange({ ...filter, startDate: start, endDate: end }); }}>
       <label>Tanggal mulai<input className="hd-input" type="date" required value={start} onChange={e => setStart(e.target.value)} /></label>
       <label>Tanggal akhir<input className="hd-input" type="date" required value={end} min={start} onChange={e => setEnd(e.target.value)} /></label>

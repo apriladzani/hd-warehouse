@@ -1682,6 +1682,118 @@ test('HD Attendance: an outlet mapped to Warehouse books its salary on Warehouse
   });
 });
 
+const cashCall = (who: ReturnType<typeof client>, base: string, method: string, path: string, body?: unknown) => fetch(`${base}/api/finance/v2/cashflow${path}`, {
+  method, body: body === undefined ? undefined : JSON.stringify(body),
+  headers: { 'content-type': 'application/json', origin: base, cookie: [...who.cookies].map(([k, v]) => `${k}=${v}`).join('; ') },
+}).then(async (r) => ({ status: r.status, body: await r.json() }));
+
+test('Cash Flow: only money that moved — HD Outlet QR/transfer to Bank, tunai + outlet expenses to Cash, promo and short deposit apart; vendor purchases; Profit Income / Sharing Profit as reference', async () => {
+  await withApi(async ({ connection, base, warehouse }) => {
+    const { syncHdOutlet } = await import('../src/finance/hdOutletSync.ts');
+    await withCisalak(connection);
+    const finance = await financeClient(connection, base);
+    // 891.500 income = 391.500 QR + 456.500 tunai + 23.000 expenses (meal 13.000, bonus 10.000) + 20.000 promo + 500 short.
+    const report = cisalakReport({ payload: { id: 501, payments: { tunai: 456500, qr: 391500, tf: 0, total_payment: 848000 }, promo: 20000, balance_difference: -500, is_balanced: false } });
+    assert.equal((await syncHdOutlet({ startDate: CISALAK_DAY, endDate: CISALAK_DAY, trigger: 'manual', client: fakeHdOutlet(() => [report]) })).status, 'success');
+    // Warehouse buys that day: Transfer, Tunai, Tempo (no payment date), and a cancelled one.
+    await connection.query(`INSERT INTO purchase_transactions (id, transaction_code, vendor_id, payment_method, transaction_date, total_amount) VALUES
+      (10, 'IN-TF', 1, 'Transfer', ?, 700000), (11, 'IN-CASH', 1, 'Tunai', ?, 150000), (12, 'IN-TEMPO', 1, 'Tempo', ?, 400000), (13, 'IN-BATAL', 1, 'Tunai', ?, 99000)`, [CISALAK_DAY, CISALAK_DAY, CISALAK_DAY, CISALAK_DAY]);
+    await connection.query("INSERT INTO purchase_cancellations (purchase_id, transaction_code, cancelled_by_name, cancelled_by_role, reason) VALUES (13, 'IN-BATAL', 'Gudang', 'WAREHOUSE', 'salah input')");
+    const period = `?startDate=${CISALAK_DAY}&endDate=${CISALAK_DAY}`;
+    assert.equal((await cashCall(warehouse, base, 'GET', `/${period}`)).status, 403, 'Finance only');
+
+    let cf = (await cashCall(finance, base, 'GET', `/${period}`)).body;
+    const receipt = (c: string) => cf.receipts.find((r: any) => r.category === c), payment = (c: string) => cf.payments.find((r: any) => r.category === c);
+    assert.deepEqual([receipt('SALES_INCOME').byAccount.BANK, receipt('SALES_INCOME').byAccount.CASH], ['391500.000000', '479500.000000'], 'QR → Bank; tunai 456.500 + expenses 23.000 → Cash');
+    assert.equal(payment('EXPENSE').byAccount.CASH, '23000.000000', 'outlet expenses go out of Cash again');
+    const m = (v: string) => BigInt(v.replace('.', ''));
+    assert.equal(m(receipt('SALES_INCOME').byAccount.CASH) - m(payment('EXPENSE').byAccount.CASH), m('456500.000000'), 'cash nets to what was deposited: no double counting');
+    assert.deepEqual([cf.salesInfo.income, cf.salesInfo.promo, cf.salesInfo.shortage], ['891500.000000', '20000.000000', '500.000000'], 'promo and short deposit shown apart');
+    assert.equal(m(receipt('SALES_INCOME').total) + m(cf.salesInfo.promo) + m(cf.salesInfo.shortage), m(cf.salesInfo.income), 'income = money in + promo + short');
+    assert.deepEqual([payment('VENDOR_PURCHASE').byAccount.BANK, payment('VENDOR_PURCHASE').byAccount.CASH], ['700000.000000', '150000.000000'], 'Transfer → Bank, Tunai → Cash; cancelled left out');
+    assert.deepEqual([cf.vendor.tempo.count, cf.vendor.tempo.amount], [1, '400000.000000'], 'Tempo listed, not counted');
+    assert.equal(receipt('PROFIT_INCOME').total, '0.000000', 'Profit Income is not cash until recorded');
+    assert.equal(receipt('SHARING_PROFIT').total, '0.000000', 'Sharing Profit is not cash until recorded');
+    assert.equal(cf.reference.profitIncome, '265000.000000', 'reference: Warehouse 510.000 sold − 245.000 HPP');
+    assert.deepEqual(cf.reference.sharing.map((s: any) => [s.sharing1, s.sharing2]), [[30, 30]], '30% / 30% before any rate is set');
+    assert.ok(cf.lines.some((l: any) => l.category === 'SALES_INCOME' && l.reference === 'hdo:501:SI'), 'keeps the source reference');
+    assert.equal(cf.opening.total, '0.000000'); assert.equal(cf.openingSetOn, null);
+
+    // Saldo awal set on 1 Nov; nothing moved from then until 16 Nov.
+    assert.equal((await cashCall(finance, base, 'PUT', '/openings/2026-11-01', { CASH: '0', BANK: '1000000', PETTY: '50000.50' })).status, 200);
+    // Manual: the automatic kinds cannot be typed in; Profit Income / Sharing Profit are, when received.
+    assert.equal((await cashCall(finance, base, 'POST', '/transactions', { date: CISALAK_DAY, category: 'SALES_INCOME', account: 'BANK', amount: '1' })).status, 400);
+    assert.equal((await cashCall(finance, base, 'POST', '/transactions', { date: CISALAK_DAY, category: 'VENDOR_PURCHASE', account: 'BANK', amount: '1' })).status, 400);
+    assert.equal((await cashCall(finance, base, 'POST', '/transactions', { date: CISALAK_DAY, category: 'DIVIDEND', amount: '1' })).status, 400, 'fund source required');
+    assert.match((await cashCall(finance, base, 'POST', '/transactions', { date: CISALAK_DAY, category: 'ASSET_PURCHASE', account: 'BANK', amount: '1' })).body.error, /Nama aset/);
+    assert.equal((await cashCall(finance, base, 'POST', '/transactions', { date: CISALAK_DAY, category: 'SHARING_PROFIT', account: 'BANK', amount: '120000' })).status, 201);
+    assert.equal((await cashCall(finance, base, 'POST', '/transactions', { date: CISALAK_DAY, category: 'LOAN_IN', account: 'BANK', amount: '2500000.50', notes: 'Pinjaman bank' })).status, 201);
+    const dividend = (await cashCall(finance, base, 'POST', '/transactions', { date: CISALAK_DAY, category: 'DIVIDEND', account: 'BANK', amount: '300000' })).body;
+    assert.equal((await cashCall(finance, base, 'POST', '/transactions', { date: CISALAK_DAY, category: 'TRANSFER', account: 'BANK', toAccount: 'BANK', amount: '1' })).status, 400);
+    assert.equal((await cashCall(finance, base, 'POST', '/transactions', { date: CISALAK_DAY, category: 'TRANSFER', account: 'BANK', toAccount: 'PETTY', amount: '100000' })).status, 201);
+
+    cf = (await cashCall(finance, base, 'GET', `/${period}`)).body;
+    assert.deepEqual([cf.opening.BANK, cf.opening.PETTY, cf.openingSetOn], ['1000000.000000', '50000.500000', '2026-11-01']);
+    assert.equal(cf.receipts.find((r: any) => r.category === 'LOAN_IN').total, '2500000.500000', 'decimal kept');
+    assert.equal(cf.receipts.find((r: any) => r.category === 'SHARING_PROFIT').total, '120000.000000');
+    assert.equal(cf.reference.sharingReceived, '120000.000000');
+    assert.equal(m(cf.closing.total), m(cf.opening.total) + m(cf.totalReceipts.total) - m(cf.totalPayments.total), 'Saldo akhir = awal + masuk − keluar; the transfer adds nothing');
+    for (const a of ['CASH', 'BANK', 'PETTY']) assert.equal(m(cf.closing[a]), m(cf.opening[a]) + m(cf.totalReceipts.byAccount[a]) - m(cf.totalPayments.byAccount[a]) + m(cf.transfers.byAccount[a]), `per kas ${a}`);
+    assert.equal(m(cf.closing.PETTY), m('150000.500000'), 'Petty Cash 50.000,50 + transfer 100.000');
+    // A filter narrows the list, never the company balance.
+    const filtered = (await cashCall(finance, base, 'GET', `/${period}&outletIds=3&category=EXPENSE`)).body;
+    assert.deepEqual([filtered.closing, filtered.transfers.byAccount], [cf.closing, cf.transfers.byAccount]);
+    assert.ok(filtered.lines.every((l: any) => l.category === 'EXPENSE' && l.outletId === 3));
+
+    // Edit with the version, then a stale edit is refused; delete keeps the history.
+    const edited = await cashCall(finance, base, 'PUT', `/transactions/${dividend.id}`, { date: CISALAK_DAY, category: 'DIVIDEND', account: 'CASH', amount: '250000.75', version: 1, reason: 'salah kas' });
+    assert.equal(edited.status, 200);
+    assert.equal(edited.body.amount, '250000.750000');
+    assert.equal((await cashCall(finance, base, 'PUT', `/transactions/${dividend.id}`, { date: CISALAK_DAY, category: 'DIVIDEND', account: 'CASH', amount: '1', version: 1 })).status, 409);
+    assert.equal((await cashCall(finance, base, 'DELETE', `/transactions/${dividend.id}`, { version: 2, reason: 'batal' })).status, 200);
+    const trail = (await cashCall(finance, base, 'GET', `/transactions/${dividend.id}/history`)).body;
+    assert.deepEqual(trail.map((h: any) => h.action), ['DELETE', 'UPDATE', 'CREATE']);
+    assert.equal(trail[1].before.amount, '300000.000000');
+    cf = (await cashCall(finance, base, 'GET', `/${period}&category=DIVIDEND`)).body;
+    assert.equal(cf.lines.length, 0, 'the deleted dividend no longer counts');
+
+    // Sharing Profit percent by date it applies from: earlier periods keep theirs.
+    assert.equal((await cashCall(finance, base, 'PUT', '/sharing-rates', { from: CISALAK_DAY, sharing1: 150, sharing2: 1 })).status, 400);
+    assert.equal((await cashCall(finance, base, 'PUT', '/sharing-rates', { from: CISALAK_DAY, sharing1: 25, sharing2: 10 })).status, 200);
+    const before = (await cashCall(finance, base, 'GET', '/?startDate=2026-11-16&endDate=2026-11-16')).body.reference.sharing;
+    assert.deepEqual(before.map((s: any) => [s.sharing1, s.sharing2]), [[30, 30]], 'the day before keeps 30% / 30%');
+    const split = (await cashCall(finance, base, 'GET', '/?startDate=2026-11-16&endDate=2026-11-17')).body.reference.sharing;
+    assert.deepEqual(split.map((s: any) => [s.start, s.end, s.sharing1, s.sharing2]), [['2026-11-16', '2026-11-16', 30, 30], ['2026-11-17', '2026-11-17', 25, 10]]);
+    assert.equal((await cashCall(finance, base, 'GET', '/sharing-rates')).body.length, 1);
+
+    // Nothing of the Finance ledger was written by Cash Flow.
+    const [[ledger]] = await connection.query("SELECT COUNT(*) AS n FROM finance_transactions WHERE source = 'manual'");
+    assert.equal(Number(ledger.n), 0);
+  });
+});
+
+test('Cash Flow: saldo awal and Sharing Profit percent are locked in a closed period', async () => {
+  await withApi(async ({ connection, base, warehouse }) => {
+    const finance = await financeClient(connection, base);
+    const now = todayJakarta();
+    // Yesterday falls inside the period the closing below ends (today after it stays open).
+    const today = new Date(Date.parse(`${now}T00:00:00Z`) - 86400000).toISOString().slice(0, 10);
+    assert.equal((await cashCall(finance, base, 'PUT', `/openings/${today}`, { CASH: '1000' })).status, 200);
+    assert.equal((await cashCall(finance, base, 'PUT', '/sharing-rates', { from: today, sharing1: 20, sharing2: 20 })).status, 200);
+    const closed = await warehouse.call('POST', '/api/inventory/stock-opname', {
+      examinationDate: now, createdBy: 'Gudang', createdByUserId: 2, submissionKey: 'cashflow-closing',
+      physicalStocks: [{ itemId: 1, physicalStock: 200 }, { itemId: 2, physicalStock: 200 }],
+    });
+    assert.equal(closed.status, 201);
+    for (const [method, path, body] of [['PUT', `/openings/${today}`, { CASH: '2000' }], ['DELETE', `/openings/${today}`, undefined], ['PUT', '/sharing-rates', { from: today, sharing1: 50, sharing2: 50 }], ['DELETE', `/sharing-rates/${today}`, undefined], ['POST', '/transactions', { date: today, category: 'LOAN_IN', account: 'BANK', amount: '1' }]] as const) {
+      const res = await cashCall(finance, base, method, path, body);
+      assert.equal(res.status, 400, `${method} ${path}`);
+      assert.match(res.body.error, /sudah ditutup/);
+    }
+    assert.equal((await cashCall(finance, base, 'GET', '/openings')).body[0].CASH, '1000.000000', 'unchanged');
+  });
+});
+
 test('HD Attendance: a renamed position in a closed period is not a change; a new wage there is still skipped and reported', async () => {
   await withApi(async ({ connection, warehouse }) => {
     const { syncHdAttendance } = await import('../src/finance/hdAttendanceSync.ts');
