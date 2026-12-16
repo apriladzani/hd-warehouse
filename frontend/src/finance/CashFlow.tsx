@@ -110,12 +110,22 @@ export function cashFlowCsv(data: CashFlowData, start: string, end: string) {
 
 const empty = { date: '', category: 'LOAN_IN' as ManualKind, account: 'BANK' as CashAccount, toAccount: 'PETTY' as CashAccount, outletId: '', itemName: '', amount: '', notes: '', reference: '', reason: '' };
 type Draft = typeof empty & { id?: string; version?: number };
+type Mode = 'in' | 'out' | 'transfer';
+// Penerimaan and pengeluaran have their own form: each lists only its own kinds.
+const MODE_KINDS: Record<Mode, ManualKind[]> = {
+  in: (Object.keys(MANUAL_KINDS) as ManualKind[]).filter(k => RECEIPT_KINDS.includes(k)),
+  out: (Object.keys(MANUAL_KINDS) as ManualKind[]).filter(k => k !== 'TRANSFER' && !RECEIPT_KINDS.includes(k)),
+  transfer: ['TRANSFER'],
+};
+const MODE_TITLE: Record<Mode, string> = { in: 'Penerimaan', out: 'Pengeluaran', transfer: 'Transfer antar kas' };
+const modeOf = (k: string): Mode => k === 'TRANSFER' ? 'transfer' : RECEIPT_KINDS.includes(k) ? 'in' : 'out';
 
 export function CashFlowPage({ filter, onFilter, outlets, canEdit }: { filter: Filter; onFilter: (f: Filter) => void; outlets: OutletOption[]; canEdit: boolean }) {
   const [category, setCategory] = useState('');
   // The list of transactions is long: closed until asked for (picking a kind in the report opens it).
   const [showLines, setShowLines] = useState(false);
   const pick = (c: string) => { setCategory(c); setShowLines(true); };
+  const create = (mode: Mode) => { setFormError(''); setDraft({ ...empty, date: filter.endDate, category: MODE_KINDS[mode][0] }); };
   const [data, setData] = useState<CashFlowData | null>(null), [error, setError] = useState(''), [loading, setLoading] = useState(false), [revision, setRevision] = useState(0);
   const [draft, setDraft] = useState<Draft | null>(null), [busy, setBusy] = useState(false), [formError, setFormError] = useState(''), [notice, setNotice] = useState('');
   const [trail, setTrail] = useState<{ title: string; rows: any[] } | null>(null);
@@ -170,7 +180,11 @@ export function CashFlowPage({ filter, onFilter, outlets, canEdit }: { filter: F
       <Button onClick={reload} disabled={loading}><RefreshCw size={14} />Muat ulang</Button>
       <Button onClick={exportCsv} disabled={!data}><Download size={14} />Export CSV</Button>
       <Button onClick={() => setPrinting(true)} disabled={!data}><Printer size={14} />Cetak A4</Button>
-      {canEdit && <Button variant="primary" onClick={() => { setFormError(''); setDraft({ ...empty, date: filter.endDate }); }}><Plus size={14} />Transaksi manual</Button>}
+      {canEdit && <>
+        <Button variant="primary" onClick={() => create('in')}><Plus size={14} />Penerimaan</Button>
+        <Button variant="primary" onClick={() => create('out')}><Plus size={14} />Pengeluaran</Button>
+        <Button onClick={() => create('transfer')}><Plus size={14} />Transfer antar kas</Button>
+      </>}
     </div>}>
       <p className="fn-section-note">Periode {filter.startDate} — {filter.endDate}. Harian/Mingguan/Bulanan/Tahunan memakai tanggal akhir filter. Saldo selalu untuk seluruh perusahaan; filter outlet dan jenis mempersempit daftar transaksi dan ringkasan per outlet.</p>
       {error && <div className="fn-section-note"><StateMessage kind="error">{error}</StateMessage></div>}
@@ -178,9 +192,11 @@ export function CashFlowPage({ filter, onFilter, outlets, canEdit }: { filter: F
       {loading && !data && <p className="fn-section-note">Memuat…</p>}
     </Panel>
 
+    <OpeningBalances canEdit={canEdit} onChanged={reload} defaultDate={filter.startDate} />
+
     {data && <>
       {!data.complete && <div className="fn-notice" role="status"><span className="fn-flag fn-flag--inline" aria-hidden="true" /><span>Sebagian data sumber belum masuk; yang belum ada dihitung Rp0. Lihat Dashboard untuk rinciannya.</span></div>}
-      {!data.openingSetOn && <div className="fn-notice" role="status"><span>Saldo awal belum diisi: dihitung Rp0. Isi di bagian <strong>Saldo awal</strong> di bawah.</span></div>}
+      {!data.openingSetOn && <div className="fn-notice" role="status"><span>Saldo awal belum diisi: dihitung Rp0. Isi di bagian <strong>Saldo awal</strong> di atas.</span></div>}
       <section className="fn-kpis" aria-label="Ringkasan Cash Flow">
         <div><span>Saldo awal</span><strong>{formatMoney(data.opening.total)}</strong></div>
         <div><span>Total penerimaan</span><strong>{formatMoney(data.totalReceipts.total)}</strong></div>
@@ -193,7 +209,7 @@ export function CashFlowPage({ filter, onFilter, outlets, canEdit }: { filter: F
         <tr className="fn-total-row"><th scope="row">Total</th><td className="fn-money">{formatMoney(data.opening.total)}</td><td className="fn-money">{formatMoney(data.totalReceipts.total)}</td><td className="fn-money">{formatMoney(data.totalPayments.total)}</td><td className="fn-money">Rp0</td><td className="fn-money">{formatMoney(data.closing.total)}</td></tr>
       </tbody></table></div></Panel>
 
-      <Panel title="Laporan Cash Flow"><CashFlowStatement data={data} onPick={pick} /></Panel>
+      <Panel title="Laporan Cash Flow"><CashFlowStatement data={data} onPick={pick} onAdd={canEdit ? create : undefined} /></Panel>
 
       {data.salesInfo && <SalesInfoPanel info={data.salesInfo} />}
       {data.vendor !== undefined && <VendorInfoPanel info={data.vendor} />}
@@ -214,15 +230,14 @@ export function CashFlowPage({ filter, onFilter, outlets, canEdit }: { filter: F
         {!data.lines.length && <tr><td colSpan={canEdit ? 10 : 9}>Tidak ada transaksi pada filter ini.</td></tr>}
       </tbody></table></div>{data.lines.length > 1000 && <p className="fn-muted fn-section-note">Menampilkan 1000 dari {data.lines.length} transaksi; export CSV untuk semuanya.</p>}</>}</Panel>
 
-      <OpeningBalances canEdit={canEdit} onChanged={reload} defaultDate={filter.startDate} />
     </>}
 
-    {draft && <Modal title={draft.id ? 'Ubah transaksi Cash Flow' : 'Transaksi Cash Flow manual'} onClose={() => setDraft(null)}>
+    {draft && <Modal title={`${draft.id ? 'Ubah' : 'Tambah'} ${MODE_TITLE[modeOf(draft.category)].toLowerCase()}`} onClose={() => setDraft(null)}>
       <form className="fn-form" onSubmit={e => { e.preventDefault(); void save(); }}>
-        <p className="fn-muted">Sales Income, Other Income, Expense/DC dan Pembelian Warehouse tidak diinput di sini: sudah diambil otomatis dari datanya. Profit Income dan Sharing Profit dicatat di sini saat uangnya benar-benar diterima.</p>
+        <p className="fn-muted">{{ in: 'Sales Income dan Other Income tidak diinput di sini: sudah diambil otomatis. Profit Income dan Sharing Profit dicatat di sini saat uangnya benar-benar diterima.', out: 'Expense/DC dan Pembelian Warehouse tidak diinput di sini: sudah diambil otomatis dari datanya.', transfer: 'Memindahkan saldo antar kas; bukan penerimaan atau pengeluaran.' }[modeOf(draft.category)]}</p>
         <div className="fn-form-grid">
           <label>Tanggal<input className="hd-input" type="date" required value={draft.date} onChange={e => setDraft({ ...draft, date: e.target.value })} /></label>
-          <label>Jenis<select className="hd-input" value={draft.category} onChange={e => setDraft({ ...draft, category: e.target.value as ManualKind })}>{Object.entries(MANUAL_KINDS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+          {modeOf(draft.category) !== 'transfer' && <label>Jenis {MODE_TITLE[modeOf(draft.category)].toLowerCase()}<select className="hd-input" value={draft.category} onChange={e => setDraft({ ...draft, category: e.target.value as ManualKind })}>{MODE_KINDS[modeOf(draft.category)].map(k => <option key={k} value={k}>{MANUAL_KINDS[k]}</option>)}</select></label>}
           <label>{draft.category === 'TRANSFER' ? 'Dari kas' : RECEIPT_KINDS.includes(draft.category) ? 'Masuk ke kas' : 'Sumber dana'}<select className="hd-input" value={draft.account} onChange={e => setDraft({ ...draft, account: e.target.value as CashAccount })}>{ACCOUNTS.map(a => <option key={a} value={a}>{CASH_ACCOUNTS[a]}</option>)}</select></label>
           {draft.category === 'TRANSFER'
             ? <label>Ke kas<select className="hd-input" value={draft.toAccount} onChange={e => setDraft({ ...draft, toAccount: e.target.value as CashAccount })}>{ACCOUNTS.map(a => <option key={a} value={a}>{CASH_ACCOUNTS[a]}</option>)}</select></label>
@@ -259,15 +274,16 @@ function HistoryTable({ rows }: { rows: any[] }) {
 }
 
 // A. Saldo awal · B. Penerimaan · C. Pengeluaran · D. Saldo akhir, by kind of cash.
-export function CashFlowStatement({ data, onPick }: { data: CashFlowData; onPick?: (category: string) => void }) {
+export function CashFlowStatement({ data, onPick, onAdd }: { data: CashFlowData; onPick?: (category: string) => void; onAdd?: (mode: 'in' | 'out') => void }) {
+  const head = (title: string, mode: 'in' | 'out') => <tr className="fn-sharing-row"><th scope="row" colSpan={5}><span className="cf-section-head">{title}{onAdd && <Button variant="ghost" onClick={() => onAdd(mode)}><Plus size={13} />Tambah {mode === 'in' ? 'penerimaan' : 'pengeluaran'}</Button>}</span></th></tr>;
   const cells = (b: Record<CashAccount, string>, total: string) => <>{ACCOUNTS.map(a => <td key={a} className="fn-money">{formatMoney(b[a])}</td>)}<td className="fn-money">{formatMoney(total)}</td></>;
   const row = (r: Row) => <tr key={r.category}><td className="fn-wrap">{onPick ? <button type="button" className="fn-link" onClick={() => onPick(r.category)}>{r.label}</button> : r.label}{AUTO_NOTE[r.category] && <span className="fn-formula"> · {AUTO_NOTE[r.category]}</span>}</td>{cells(r.byAccount, r.total)}</tr>;
   return <div className="fn-table-wrap"><table className="fn-table cf-statement"><thead><tr><th>Uraian</th>{ACCOUNTS.map(a => <th key={a} className="fn-right">{CASH_ACCOUNTS[a]}</th>)}<th className="fn-right">Total</th></tr></thead><tbody>
     <tr className="fn-total-row"><th scope="row">A. Saldo awal{data.openingSetOn ? <span className="fn-formula"> · diisi per {data.openingSetOn}</span> : <span className="fn-formula"> · belum diisi</span>}</th>{cells(data.opening, data.opening.total)}</tr>
-    <tr className="fn-sharing-row"><th scope="row" colSpan={5}>B. Penerimaan</th></tr>
+    {head('B. Penerimaan', 'in')}
     {data.receipts.map(row)}
     <tr className="fn-total-row"><th scope="row">Total penerimaan</th>{cells(data.totalReceipts.byAccount, data.totalReceipts.total)}</tr>
-    <tr className="fn-sharing-row"><th scope="row" colSpan={5}>C. Pengeluaran</th></tr>
+    {head('C. Pengeluaran', 'out')}
     {data.payments.map(r => <React.Fragment key={r.category}>{row(r)}{(r.groups ?? []).map(g => <tr key={g.group}><td className="cf-indent">{g.group}</td>{cells(g.byAccount, g.total)}</tr>)}</React.Fragment>)}
     <tr className="fn-total-row"><th scope="row">Total pengeluaran</th>{cells(data.totalPayments.byAccount, data.totalPayments.total)}</tr>
     {data.transfers.count > 0 && <tr><td>Transfer antar kas ({data.transfers.count}) — memindahkan saldo, bukan penerimaan/pengeluaran</td><td colSpan={4} className="fn-money">{formatMoney(data.transfers.total)}</td></tr>}

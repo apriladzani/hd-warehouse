@@ -32,6 +32,14 @@ test('Cash Flow statement: A saldo awal, B penerimaan, C pengeluaran with DC gro
   assert.match(html, /cf-indent">LC</);
 });
 
+test('Cash Flow statement: separate add buttons under Penerimaan and Pengeluaran, only for editors', () => {
+  const withAdd = renderToStaticMarkup(<CashFlowStatement data={data} onAdd={() => {}} />);
+  assert.ok(withAdd.includes('Tambah penerimaan') && withAdd.includes('Tambah pengeluaran'));
+  assert.ok(withAdd.indexOf('Tambah penerimaan') < withAdd.indexOf('C. Pengeluaran'));
+  const readOnly = renderToStaticMarkup(<CashFlowStatement data={data} />);
+  assert.ok(!readOnly.includes('Tambah penerimaan') && !readOnly.includes('Tambah pengeluaran'));
+});
+
 test('a transfer moves a balance between kinds of cash and adds nothing to the total', () => {
   const net = transferNet(data.lines);
   assert.deepEqual([net.BANK, net.PETTY, net.CASH, net.BANK + net.PETTY + net.CASH], [-100000000000n, 100000000000n, 0n, 0n]);
