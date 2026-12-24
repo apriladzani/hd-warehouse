@@ -10,7 +10,7 @@ export const PRINT_TEMPLATE_KEY = 'print_template_delivery_order';
 export const MAX_NOTES = 10;
 export const MAX_SIGNATURES = 4;
 export const LOGO_MAX_BYTES = 1024 * 1024;
-const LOGO_PATTERN = /^\/uploads\/branding\/[\w-]+\.(?:png|jpg)$/;
+const LOGO_PATTERN = /^(?:\/api)?\/uploads\/branding\/[\w-]+\.(?:png|jpg)$/;
 
 export type SignatureColumn = { label: string; name: string; useOutletName: boolean };
 export type DeliveryOrderTemplate = {

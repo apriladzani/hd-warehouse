@@ -881,13 +881,35 @@ test('Pengaturan cetak: the logo accepts PNG and JPG up to 1 MB only', async () 
     const uploaded = await send(admin, 'image/png', png);
     assert.equal(uploaded.status, 201);
     const { url } = await uploaded.json();
-    assert.match(url, /^\/uploads\/branding\/print-logo-[\w-]+\.png$/);
+    assert.match(url, /^\/api\/uploads\/branding\/print-logo-[\w-]+\.png$/);
     const template = (await admin.call('GET', PRINT)).body.template;
     template.header.logoUrl = url;
     assert.equal((await admin.call('PUT', PRINT, template)).status, 200);
-    const fs = await import('node:fs');
-    const path = await import('node:path');
-    fs.rmSync(path.resolve(import.meta.dirname, '../uploads/branding', path.basename(url)), { force: true });
+    // Kept in the database, so a deploy that replaces the release folder keeps it.
+    const image = await fetch(`${base}${url}`);
+    assert.equal(image.status, 200);
+    assert.equal(image.headers.get('content-type'), 'image/png');
+    assert.deepEqual(Buffer.from(await image.arrayBuffer()), png);
+    assert.equal((await fetch(`${base}/api/uploads/branding/missing.png`)).status, 404);
+  });
+});
+
+test('Branding: an uploaded logo is saved, listed in the config and served publicly', async () => {
+  await withApi(async ({ connection, base }) => {
+    const admin = await adminClient(connection, base);
+    const cookie = [...admin.cookies].map(([k, v]) => `${k}=${v}`).join('; ');
+    const jpg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(1500 * 1024, 7)]);
+    const uploaded = await fetch(`${base}/api/admin/branding/assets`, { method: 'POST', headers: { 'content-type': 'image/jpeg', cookie }, body: jpg });
+    assert.equal(uploaded.status, 201);
+    const { url } = await uploaded.json();
+    // A reference saved before the move to /api stays valid when only one logo changes.
+    const old = '/uploads/branding/662d2377-f51b-41f7-a376-478b01715da6.jpg';
+    const saved = await admin.call('PUT', '/api/admin/branding', { appName: 'HD', subtitle: 'Ops', mainLogo: url, sidebarLogo: old, favicon: '' });
+    assert.equal(saved.status, 200);
+    assert.equal((await (await fetch(`${base}/api/config`)).json()).branding.mainLogo, url);
+    const image = await fetch(`${base}${url}`);
+    assert.equal(image.headers.get('content-type'), 'image/jpeg');
+    assert.deepEqual(Buffer.from(await image.arrayBuffer()), jpg);
   });
 });
 

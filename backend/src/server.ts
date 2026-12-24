@@ -1118,7 +1118,33 @@ app.get('/api/admin/outlets', async (req: Request, res: Response) => {
 });
 
 const brandingStorage = path.resolve(__dirname, '../uploads/branding');
-app.use('/uploads/branding', express.static(brandingStorage, { fallthrough: false, dotfiles: 'deny', index: false, maxAge: '1d' }));
+// Uploaded logos live in system_settings, not on disk: every deploy replaces the
+// release folder. They are served under /api because the hosting proxy forwards
+// only /api to this server. Files from before this change are still read from disk.
+const BRANDING_URL = '/api/uploads/branding';
+const BRANDING_FILE = /^[\w-]+\.(png|jpg|webp|svg)$/;
+const BRANDING_MIME: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp', svg: 'image/svg+xml' };
+const brandingAssetKey = (filename: string) => `asset:${filename}`;
+async function storeBrandingAsset(filename: string, content: Buffer | string, actorId: number) {
+  await saveSystemSetting(brandingAssetKey(filename), { data: Buffer.from(content as any).toString('base64') }, actorId);
+  return `${BRANDING_URL}/${filename}`;
+}
+app.get([`${BRANDING_URL}/:name`, '/uploads/branding/:name'], async (req: Request, res: Response) => {
+  const name = String(req.params.name);
+  const extension = name.match(BRANDING_FILE)?.[1];
+  if (!extension) return res.status(404).json({ error: 'Gambar tidak ditemukan' });
+  try {
+    const stored = (await getSystemSetting(brandingAssetKey(name)))?.value as { data?: string } | null | undefined;
+    const file = path.join(brandingStorage, name);
+    const content = stored?.data ? Buffer.from(stored.data, 'base64') : fs.existsSync(file) ? fs.readFileSync(file) : null;
+    if (!content) return res.status(404).json({ error: 'Gambar tidak ditemukan' });
+    res.setHeader('Content-Type', BRANDING_MIME[extension]);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox");
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    res.send(content);
+  } catch { res.status(500).json({ error: 'Gagal memuat gambar' }); }
+});
 const imageUpload = express.raw({ type: ['image/png', 'image/jpeg', 'image/webp', 'image/svg+xml'], limit: '2mb' });
 function sanitizeSvg(source: string) {
   if (/<!DOCTYPE|<!ENTITY|<\?xml-stylesheet/i.test(source) || !/<svg\b/i.test(source)) throw new Error('SVG tidak valid');
@@ -1164,10 +1190,7 @@ app.post('/api/admin/branding/assets', imageUpload, async (req: Request, res: Re
     else if (mime === 'image/jpeg' && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) extension = 'jpg';
     else if (mime === 'image/webp' && buffer.toString('ascii', 0, 4) === 'RIFF' && buffer.toString('ascii', 8, 12) === 'WEBP') extension = 'webp';
     else return res.status(400).json({ error: 'Format gambar tidak valid. Gunakan PNG, JPG, WEBP, atau SVG.' });
-    fs.mkdirSync(brandingStorage, { recursive: true });
-    const filename = `${randomUUID()}.${extension}`;
-    fs.writeFileSync(path.join(brandingStorage, filename), content, { flag: 'wx' });
-    res.status(201).json({ url: `/uploads/branding/${filename}` });
+    res.status(201).json({ url: await storeBrandingAsset(`${randomUUID()}.${extension}`, content, actor.id) });
   } catch (err: any) { res.status(400).json({ error: err.message || 'Gagal menyimpan file branding' }); }
 });
 
@@ -1177,7 +1200,7 @@ app.put('/api/admin/branding', async (req: Request, res: Response) => {
     const body = req.body || {};
     const branding = { appName: String(body.appName || '').trim().slice(0, 120), subtitle: String(body.subtitle || '').trim().slice(0, 180), mainLogo: String(body.mainLogo || ''), sidebarLogo: String(body.sidebarLogo || ''), favicon: String(body.favicon || '') };
     if (!branding.appName || !branding.subtitle) return res.status(400).json({ error: 'Nama dan subtitle aplikasi wajib diisi' });
-    for (const asset of [branding.mainLogo, branding.sidebarLogo, branding.favicon]) if (asset && !/^\/uploads\/branding\/[\w-]+\.(?:png|jpg|webp|svg)$/.test(asset)) return res.status(400).json({ error: 'Referensi file branding tidak valid' });
+    for (const asset of [branding.mainLogo, branding.sidebarLogo, branding.favicon]) if (asset && !/^(?:\/api)?\/uploads\/branding\/[\w-]+\.(?:png|jpg|webp|svg)$/.test(asset)) return res.status(400).json({ error: 'Referensi file branding tidak valid' });
     await saveApplicationConfig('branding', branding, actor.id);
     await logAdminActivity({ actorId: actor.id, actorName: actor.name, action: 'BRANDING_CHANGED', targetType: 'branding', details: branding });
     res.json({ branding });
@@ -1251,8 +1274,8 @@ app.delete('/api/admin/print-templates/delivery-order', async (req: Request, res
   } catch (err: any) { res.status(500).json({ error: err.message || 'Gagal mereset pengaturan cetak' }); }
 });
 
-// Logo of the printed document: PNG or JPG only, at most 1 MB. Stored beside the
-// branding images so it is served by the same static route.
+// Logo of the printed document: PNG or JPG only, at most 1 MB. Stored and
+// served the same way as the branding images.
 app.post('/api/admin/print-templates/logo', imageUpload, async (req: Request, res: Response) => {
   const actor = await getAdminUser(req, res); if (!actor) return;
   try {
@@ -1264,10 +1287,7 @@ app.post('/api/admin/print-templates/logo', imageUpload, async (req: Request, re
     if (mime === 'image/png' && buffer.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) extension = 'png';
     else if (mime === 'image/jpeg' && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) extension = 'jpg';
     else return res.status(400).json({ error: 'Format logo tidak valid. Gunakan PNG atau JPG.' });
-    fs.mkdirSync(brandingStorage, { recursive: true });
-    const filename = `print-logo-${randomUUID()}.${extension}`;
-    fs.writeFileSync(path.join(brandingStorage, filename), buffer, { flag: 'wx' });
-    res.status(201).json({ url: `/uploads/branding/${filename}` });
+    res.status(201).json({ url: await storeBrandingAsset(`print-logo-${randomUUID()}.${extension}`, buffer, actor.id) });
   } catch (err: any) { res.status(400).json({ error: err.message || 'Gagal menyimpan logo' }); }
 });
 
