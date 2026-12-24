@@ -1,5 +1,6 @@
 import { inventoryReceiptAverage, opnameAverage } from '../finance/warehouseSimpleFinance.ts';
 import { deriveRequestStatus } from '../requestStatus.ts';
+import { brandingUrl } from '../printTemplate.ts';
 export { deriveRequestStatus, type RequestStatusLine } from '../requestStatus.ts';
 import { eq, desc, and, gt, inArray, sql } from 'drizzle-orm';
 import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'crypto';
@@ -283,7 +284,9 @@ export async function getApplicationConfig() {
   await ensureAdminSettingsSchema();
   const [rows] = await pool.query('SELECT setting_key, setting_value FROM system_settings WHERE setting_key IN (?, ?)', ['branding', 'system']);
   const config = Object.fromEntries((rows as any[]).map((row) => [row.setting_key, JSON.parse(row.setting_value)]));
-  return { branding: { ...DEFAULT_BRANDING, ...(config.branding || {}) }, system: { ...DEFAULT_SYSTEM_SETTINGS, ...(config.system || {}) } };
+  const branding = { ...DEFAULT_BRANDING, ...(config.branding || {}) };
+  for (const key of ['mainLogo', 'sidebarLogo', 'favicon'] as const) branding[key] = brandingUrl(branding[key]);
+  return { branding, system: { ...DEFAULT_SYSTEM_SETTINGS, ...(config.system || {}) } };
 }
 
 export async function saveApplicationConfig(key: 'branding' | 'system', value: Record<string, unknown>, actorId: number) {

@@ -906,7 +906,14 @@ test('Branding: an uploaded logo is saved, listed in the config and served publi
     const old = '/uploads/branding/662d2377-f51b-41f7-a376-478b01715da6.jpg';
     const saved = await admin.call('PUT', '/api/admin/branding', { appName: 'HD', subtitle: 'Ops', mainLogo: url, sidebarLogo: old, favicon: '' });
     assert.equal(saved.status, 200);
-    assert.equal((await (await fetch(`${base}/api/config`)).json()).branding.mainLogo, url);
+    const { branding } = await (await fetch(`${base}/api/config`)).json();
+    assert.equal(branding.mainLogo, url);
+    assert.equal(branding.sidebarLogo, `/api${old}`, 'an old address is read as the new one');
+    assert.equal(branding.favicon, '');
+    const template = (await admin.call('GET', PRINT)).body.template;
+    template.header.logoUrl = '/uploads/branding/print-logo-abc.jpg';
+    await connection.query("REPLACE INTO system_settings (setting_key, setting_value) VALUES ('print_template_delivery_order', ?)", [JSON.stringify(template)]);
+    assert.equal((await admin.call('GET', '/api/print-templates/delivery-order')).body.template.header.logoUrl, '/api/uploads/branding/print-logo-abc.jpg');
     const image = await fetch(`${base}${url}`);
     assert.equal(image.headers.get('content-type'), 'image/jpeg');
     assert.deepEqual(Buffer.from(await image.arrayBuffer()), jpg);

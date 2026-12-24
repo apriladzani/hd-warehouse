@@ -12,6 +12,10 @@ export const MAX_SIGNATURES = 4;
 export const LOGO_MAX_BYTES = 1024 * 1024;
 const LOGO_PATTERN = /^(?:\/api)?\/uploads\/branding\/[\w-]+\.(?:png|jpg)$/;
 
+// Images saved before the move to /api keep the path /uploads/branding/..., which
+// the hosting proxy does not forward. The file is the same; only the address differs.
+export const brandingUrl = (url: unknown) => String(url ?? '').replace(/^\/uploads\/branding\//, '/api/uploads/branding/');
+
 export type SignatureColumn = { label: string; name: string; useOutletName: boolean };
 export type DeliveryOrderTemplate = {
   header: { brandName: string; subLabel: string; divisionName: string; address: string; hotline: string; email: string; logoUrl: string; formCode: string };
@@ -76,7 +80,7 @@ const flag = (value: unknown, label: string) => {
 export function validateDeliveryOrderTemplate(input: unknown): DeliveryOrderTemplate {
   const body = object(input);
   const header = object(body.header), title = object(body.title), info = object(body.info), table = object(body.table);
-  const logoUrl = text(header.logoUrl, 'Logo', 200);
+  const logoUrl = brandingUrl(text(header.logoUrl, 'Logo', 200));
   if (logoUrl && !LOGO_PATTERN.test(logoUrl)) throw new PrintTemplateError('Referensi file logo tidak valid');
 
   if (!Array.isArray(body.notes)) throw new PrintTemplateError('Catatan kaki harus berupa daftar');
