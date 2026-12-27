@@ -5,7 +5,7 @@ import { StatusBadge } from '../common/StatusBadge.tsx';
 import { formatDateIndo } from '../../lib/format.ts';
 import { RequestTransaction } from '../../types.ts';
 import { WarehouseRequestDetailModal } from '../modals/WarehouseRequestDetailModal.tsx';
-import { Store, Check, PackageX } from 'lucide-react';
+import { Store, Check, PackageX, X } from 'lucide-react';
 import { CancelRequestDialog } from '../modals/CancelRequestDialog.tsx';
 import { canCancelRequest } from '../../lib/requestCancel.ts';
 import { PrintableTransactionA4 } from '../modals/PrintableTransactionA4.tsx';
@@ -21,6 +21,7 @@ interface WarehouseRequestsProps {
 export const WarehouseRequests: React.FC<WarehouseRequestsProps> = ({ requestDetailId = null, onRequestDetailChange }) => {
   const [requests, setRequests] = useState<RequestTransaction[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [selectedOutlets, setSelectedOutlets] = useState<string[]>([]);
@@ -36,6 +37,7 @@ export const WarehouseRequests: React.FC<WarehouseRequestsProps> = ({ requestDet
   const fetchRequests = async (start = startDate, end = endDate) => {
     try {
       setLoading(true);
+      setLoadError('');
       let url = '/api/requests';
       const params = new URLSearchParams();
       if (start) params.append('startDate', start);
@@ -44,8 +46,10 @@ export const WarehouseRequests: React.FC<WarehouseRequestsProps> = ({ requestDet
 
       const res = await fetch(url);
       const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Gagal memuat data');
       setRequests(data.requests || []);
     } catch (err) {
+      setLoadError('Data gagal dimuat. Periksa koneksi lalu coba lagi.');
       console.error('Failed to load requests:', err);
     } finally {
       setLoading(false);
@@ -130,21 +134,17 @@ export const WarehouseRequests: React.FC<WarehouseRequestsProps> = ({ requestDet
       {cancelNotice && (
         <p id="cancel-request-notice" role="status" className="flex items-center justify-between gap-2 rounded-lg border border-[#BBF7D0] bg-[#F0FDF4] px-3 py-2 text-xs text-[#166534]">
           <span>{cancelNotice}</span>
-          <button type="button" onClick={() => setCancelNotice(null)} className="font-semibold" aria-label="Tutup pemberitahuan">×</button>
+          <button type="button" onClick={() => setCancelNotice(null)} className="grid h-8 w-8 shrink-0 place-items-center rounded hover:bg-[#DCFCE7]" aria-label="Tutup pemberitahuan"><X className="h-3.5 w-3.5" aria-hidden="true" /></button>
         </p>
       )}
       {/* Header & Date Filter */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2">
-        <div className="shrink-0">
-          <h1 className="text-lg sm:text-xl font-bold text-[#1E293B] tracking-tight">
-            Daftar Permintaan Outlet
-          </h1>
-        </div>
+        <h1 className="sr-only">Daftar Permintaan Outlet</h1>
 
         <div className="hd-request-toolbar flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2">
           {/* Outlet Selector */}
-          <details className="relative">
-            <summary id="filter-req-outlet" className="hd-request-filter-trigger list-none flex items-center gap-1.5 bg-white px-2.5 rounded-[10px] border border-[#E2E8F0] min-h-[34px] cursor-pointer text-[11px] font-semibold text-[#1E293B]">
+          <details data-menu className="relative">
+            <summary id="filter-req-outlet" className="hd-request-filter-trigger list-none flex items-center gap-1.5 bg-white px-2.5 rounded-[10px] border border-[#E2E8F0] min-h-[44px] sm:min-h-[34px] cursor-pointer text-[11px] font-semibold text-[#1E293B]">
               <Store className="w-3.5 h-3.5 text-[#64748B] shrink-0" />
               {selectedOutlets.length ? `${selectedOutlets.length} outlet dipilih` : `Semua Outlet (${outlets.length})`}
             </summary>
@@ -183,6 +183,8 @@ export const WarehouseRequests: React.FC<WarehouseRequestsProps> = ({ requestDet
           <div className="divide-y divide-[#E2E8F0]">
           {loading ? (
             <StateMessage kind="loading">Memuat permintaan...</StateMessage>
+          ) : loadError ? (
+            <StateMessage kind="error">{loadError} <button type="button" onClick={() => void fetchRequests()} className="ml-1 font-semibold underline">Coba lagi</button></StateMessage>
           ) : displayedRequests.length > 0 ? (
             displayedRequests.map((req) => (
               <div
@@ -198,7 +200,7 @@ export const WarehouseRequests: React.FC<WarehouseRequestsProps> = ({ requestDet
                     <StatusBadge status={req.status} />
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-x-1.5 sm:gap-x-2 gap-y-0 text-[10px] sm:text-xs text-[#64748B]">
+                  <div className="flex flex-wrap items-center gap-x-1.5 sm:gap-x-2 gap-y-0 text-[11px] sm:text-xs text-[#64748B]">
                     <span className="font-medium text-[#1E293B]">{req.requesterName}</span>
                     <span>•</span>
                     <span>{formatDateIndo(req.requestDate)}</span>
@@ -208,7 +210,7 @@ export const WarehouseRequests: React.FC<WarehouseRequestsProps> = ({ requestDet
                     </span>
                     {req.itemSummary && (
                       <>
-                        <span>•</span>
+                        <span className="hidden sm:inline">•</span>
                         <span className="text-[#64748B] truncate max-w-[200px] sm:max-w-sm">{req.itemSummary}</span>
                       </>
                     )}
@@ -227,7 +229,7 @@ export const WarehouseRequests: React.FC<WarehouseRequestsProps> = ({ requestDet
                         e.stopPropagation();
                         setCancelTarget(req);
                       }}
-                      className="hd-button hd-button--secondary !min-h-[30px] !px-2.5 !py-1 !text-[11px] !text-[#D80027]"
+                      className="hd-button hd-button--secondary max-sm:!min-h-[44px] sm:!min-h-[30px] !px-2.5 !py-1 !text-[11px] !text-[#D80027]"
                     >
                       <PackageX className="h-3.5 w-3.5" />
                       <span>Batalkan</span>
@@ -241,7 +243,7 @@ export const WarehouseRequests: React.FC<WarehouseRequestsProps> = ({ requestDet
                         handleQuickApproveAll(req.id);
                       }}
                       disabled={quickLoadingId === req.id}
-                      className="px-2.5 py-1 sm:px-3 sm:py-1.5 bg-[#16A34A] hover:bg-[#15803D] text-white text-[10px] sm:text-xs font-semibold rounded-lg transition-colors flex items-center space-x-1 disabled:opacity-50 min-h-[32px]"
+                      className="hd-button !border-[#15803D] !bg-[#15803D] !text-white hover:!bg-[#166534]"
                       title="Setujui seluruh barang dalam permintaan ini langsung"
                     >
                       <Check className="w-3.5 h-3.5" />
@@ -254,7 +256,7 @@ export const WarehouseRequests: React.FC<WarehouseRequestsProps> = ({ requestDet
                       e.stopPropagation();
                       openRequestDetail(req.id);
                     }}
-                    className="hd-button hd-button--secondary !min-h-[30px] !px-2.5 !py-1 !text-[11px]"
+                    className="hd-button hd-button--secondary max-sm:!min-h-[44px] sm:!min-h-[30px] !px-2.5 !py-1 !text-[11px]"
                   >
                     Detail
                   </button>

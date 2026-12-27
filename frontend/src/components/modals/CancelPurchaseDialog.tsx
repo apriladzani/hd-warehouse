@@ -98,7 +98,7 @@ export function CancelPurchaseDialog({ purchase, onClose, onCancelled }: {
           rows={3} maxLength={PURCHASE_CANCEL_REASON_MAX} disabled={busy} required aria-required="true"
           placeholder="Misalnya: salah input qty, seharusnya 5 bukan 50"
           className="mt-1 w-full resize-none rounded-lg border border-[#E2E8F0] px-2.5 py-2 text-xs text-[#1E293B] outline-none focus:border-[#F0002B] disabled:bg-[#F8FAFC]" />
-        <p className="mt-0.5 flex justify-between text-[10px] text-[#94A3B8]">
+        <p className="mt-0.5 flex justify-between text-[11px] text-[#64748B]">
           <span>{reason.trim() ? '' : 'Wajib diisi.'}</span>
           <span className="tabular-nums">{reason.length}/{PURCHASE_CANCEL_REASON_MAX}</span>
         </p>

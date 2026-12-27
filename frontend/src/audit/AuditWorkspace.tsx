@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowDown, ArrowUp, CheckCircle2, ChevronRight, ClipboardCheck, History, Minus, Pencil, Printer, RefreshCw, Save, Trash2, Trophy, TrendingDown, X } from 'lucide-react';
 import type { User } from '../types.ts';
-import { Button, KpiCard, StateMessage } from '../components/common/UI.tsx';
+import { Button, KpiCard, StateMessage, useEscape } from '../components/common/UI.tsx';
 import { AUDIT_GRADES, AUDIT_RESULTS, AUDIT_SHIFTS, itemsOf, scoreAudit, type AuditGrade, type AuditResult, type AuditSection, type AuditShift } from '../../../backend/src/audit/checklist.ts';
 import { AuditFormats } from './AuditFormats.tsx';
 import { PrintableAuditReport } from './PrintableAuditReport.tsx';
@@ -60,15 +60,16 @@ export function sectionsOfReport(items: NonNullable<AuditReport['items']>): Audi
 type Meta = { outlets: Outlet[]; format: AuditFormat | null };
 function useMeta() {
   const [meta, setMeta] = useState<Meta | null>(null), [error, setError] = useState('');
-  useEffect(() => { auditApi<Meta>('/meta').then(setMeta).catch(e => setError(e.message)); }, []);
-  return { meta, error };
+  const [revision, setRevision] = useState(0);
+  useEffect(() => { setError(''); auditApi<Meta>('/meta').then(setMeta).catch(e => setError(e.message)); }, [revision]);
+  return { meta, error, retry: () => setRevision(v => v + 1) };
 }
 function useOutlets() { return useMeta().meta?.outlets ?? []; }
 
 // ---------- Dashboard ----------
 export function TrendChart({ points }: { points: { date: string; average: number }[] }) {
   if (!points.length) return <StateMessage>Belum ada audit pada periode ini.</StateMessage>;
-  const width = 640, height = 200, pad = { l: 34, r: 12, t: 12, b: 26 };
+  const width = 640, height = 200, pad = { l: 34, r: 20, t: 12, b: 26 };
   const x = (i: number) => pad.l + (points.length === 1 ? (width - pad.l - pad.r) / 2 : (i * (width - pad.l - pad.r)) / (points.length - 1));
   const y = (v: number) => pad.t + ((100 - v) * (height - pad.t - pad.b)) / 100;
   const line = points.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(p.average).toFixed(1)}`).join(' ');
@@ -97,7 +98,7 @@ function AuditDashboard({ onOpenHistory }: { onOpenHistory: (outletId: number) =
     return () => { active = false; };
   }, [period, revision]);
   return <div className="fn-workspace">
-    <header className="fn-heading"><div><p className="fn-eyebrow">AUDITOR · HD MANAGEMENT SYSTEM</p><h1>Dashboard Auditor</h1><p className="fn-muted">Kebersihan dan kelengkapan peralatan seluruh outlet dari audit harian.</p></div><Button onClick={() => setRevision(v => v + 1)}><RefreshCw size={14} />Muat ulang</Button></header>
+    <header className="fn-heading"><div><h1 className="sr-only">Dashboard Auditor</h1><p className="fn-muted">Kebersihan dan kelengkapan peralatan seluruh outlet dari audit harian.</p></div><Button onClick={() => setRevision(v => v + 1)}><RefreshCw size={14} />Muat ulang</Button></header>
     <section className="hd-surface fn-filters"><PeriodFields start={period.start} end={period.end} onChange={(start, end) => start && end && start <= end && setPeriod({ start, end })} /></section>
     {error && <StateMessage kind="error">{error}</StateMessage>}
     {!data && !error && <StateMessage kind="loading">Memuat dashboard audit…</StateMessage>}
@@ -152,7 +153,7 @@ export function AuditForm({ currentUser, sections, outlets, report, onSaved, onC
   </Panel></div>;
 
   return <form className="fn-workspace au-form" onSubmit={submit}>
-    <header className="fn-heading"><div><p className="fn-eyebrow">AUDITOR · HD MANAGEMENT SYSTEM</p><h1>{report ? 'Edit Laporan Audit' : 'Form Audit Harian'}</h1><p className="fn-muted">{report ? `Format: ${report.formatName ?? '—'}. Perubahan dicatat di riwayat perubahan laporan.` : 'Checklist kebersihan & kelengkapan peralatan outlet. Semua poin wajib diberi nilai.'}</p></div>{onCancel && <Button onClick={onCancel}><X size={14} />Batal</Button>}</header>
+    <header className="fn-heading"><div><h1 className={report ? undefined : 'sr-only'}>{report ? 'Edit Laporan Audit' : 'Form Audit Harian'}</h1><p className="fn-muted">{report ? `Format: ${report.formatName ?? '—'}. Perubahan dicatat di riwayat perubahan laporan.` : 'Checklist kebersihan & kelengkapan peralatan outlet. Semua poin wajib diberi nilai.'}</p></div>{onCancel && <Button onClick={onCancel}><X size={14} />Batal</Button>}</header>
     <Panel title="Identitas audit"><div className="au-grid">
       <label>Outlet *<select required className="hd-input" value={head.outletId} onChange={e => setHead({ ...head, outletId: e.target.value })}><option value="">Pilih outlet</option>{outletChoices.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}</select></label>
       <label>Tanggal *<input required className="hd-input" type="date" max={todayJakarta()} value={head.auditDate} onChange={e => setHead({ ...head, auditDate: e.target.value })} /></label>
@@ -174,6 +175,7 @@ export function AuditForm({ currentUser, sections, outlets, report, onSaved, onC
       <label>Diperiksa oleh *<input required maxLength={120} className="hd-input" value={end.checkedBy} onChange={e => setEnd({ ...end, checkedBy: e.target.value })} /></label>
       <label>Petugas *<input maxLength={120} className="hd-input" value={end.staffName} placeholder={head.officerName || 'Nama petugas outlet'} onChange={e => setEnd({ ...end, staffName: e.target.value })} required={!head.officerName} /></label>
     </div></Panel>
+    {error && <StateMessage kind="error">{error}</StateMessage>}
     <div className="hd-surface au-summary" aria-live="polite">
       <div><span>Terisi</span><strong>{graded.length}/{points.length}</strong></div>
       <div><span>Nilai akhir</span><strong>{live ? score(live.finalScore) : '—'}</strong></div>
@@ -181,12 +183,11 @@ export function AuditForm({ currentUser, sections, outlets, report, onSaved, onC
       <div><span>Status</span><strong>{live?.status ?? '—'}</strong></div>
       <Button type="submit" variant="primary" disabled={saving}><Save size={14} />{saving ? 'Menyimpan…' : report ? 'Simpan perubahan' : 'Submit laporan'}</Button>
     </div>
-    {error && <StateMessage kind="error">{error}</StateMessage>}
   </form>;
 }
 function NewAudit({ currentUser, onSaved, onFormats }: { currentUser: User; onSaved: (report: AuditReport) => void; onFormats: () => void }) {
-  const { meta, error } = useMeta();
-  if (error) return <StateMessage kind="error">{error}</StateMessage>;
+  const { meta, error, retry } = useMeta();
+  if (error) return <StateMessage kind="error">{error} <button type="button" className="ml-1 font-semibold underline" onClick={retry}>Coba lagi</button></StateMessage>;
   if (!meta) return <StateMessage kind="loading">Memuat form audit…</StateMessage>;
   if (!meta.format) return <div className="fn-workspace"><StateMessage>Belum ada format checklist aktif.</StateMessage><Button onClick={onFormats}>Buka Format Checklist</Button></div>;
   return <AuditForm currentUser={currentUser} sections={meta.format.sections} outlets={meta.outlets} onSaved={onSaved} />;
@@ -220,14 +221,15 @@ function ReportPage({ id, currentUser, onBack, onDeleted }: { id: number; curren
     setBusy(true); setDeleteError('');
     try { await auditApi(`/reports/${id}`, { method: 'DELETE' }); onDeleted(); } catch (e) { setDeleteError(e instanceof Error ? e.message : 'Laporan gagal dihapus.'); } finally { setBusy(false); }
   };
+  useEscape(confirmDelete && !busy, () => setConfirmDelete(false));
   if (editing && report) return <AuditForm key={`edit-${report.id}`} currentUser={currentUser} sections={sectionsOfReport(report.items ?? [])} outlets={outlets} report={report} onCancel={() => setEditing(false)} onSaved={updated => { setReport(updated); setEditing(false); window.scrollTo({ top: 0 }); }} />;
   return <div className="fn-workspace">
-    <header className="fn-heading"><div><p className="fn-eyebrow">RIWAYAT AUDIT</p><h1>Detail laporan audit</h1>{report?.updatedAt && <p className="fn-muted">Terakhir diubah {dateTimeText(report.updatedAt)} oleh {report.updatedByName}</p>}</div>
+    <header className="fn-heading"><div><h1>Detail laporan audit</h1>{report?.updatedAt && <p className="fn-muted">Terakhir diubah {dateTimeText(report.updatedAt)} oleh {report.updatedByName}</p>}</div>
       <div className="fn-actions"><Button onClick={onBack}>Kembali ke riwayat</Button>{report && <>
         <Button onClick={() => setPrinting(true)}><Printer size={14} />Cetak Laporan</Button>
         <Button onClick={() => setEditing(true)}><Pencil size={14} />Edit</Button>
         <Button onClick={() => { setDeleteError(''); setConfirmDelete(true); }}><Trash2 size={14} />Hapus</Button></>}</div></header>
-    {error && <StateMessage kind="error">{error}</StateMessage>}
+    {error && <StateMessage kind="error">{error} <button type="button" className="ml-1 font-semibold underline" onClick={() => setRevision(v => v + 1)}>Coba lagi</button></StateMessage>}
     {!report && !error && <StateMessage kind="loading">Memuat laporan…</StateMessage>}
     {report && <>
       <Panel title={`${report.outletName} · ${dateText(report.auditDate)} · Shift ${AUDIT_SHIFTS[report.shift]}`}><div className="au-detail"><AuditDetail report={report} /></div></Panel>
@@ -289,7 +291,7 @@ function AuditHistory({ onOpen, initialOutletId }: { onOpen: (id: number) => voi
   }, [filter]);
   const outletName = outlets.find(o => String(o.id) === filter.outletId)?.name;
   return <div className="fn-workspace">
-    <header className="fn-heading"><div><p className="fn-eyebrow">AUDITOR · HD MANAGEMENT SYSTEM</p><h1>Riwayat Audit</h1><p className="fn-muted">{outletName ? `Riwayat outlet ${outletName}.` : 'Pilih outlet untuk melihat riwayat outlet itu saja.'}</p></div></header>
+    <header className="fn-heading"><div><h1 className="sr-only">Riwayat Audit</h1><p className="fn-muted">{outletName ? `Riwayat outlet ${outletName}.` : 'Pilih outlet untuk melihat riwayat outlet itu saja.'}</p></div></header>
     <section className="hd-surface fn-filters au-filters">
       <label>Outlet<select className="hd-input" value={filter.outletId} onChange={e => setFilter({ ...filter, outletId: e.target.value })}><option value="">Semua outlet</option>{outlets.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}</select></label>
       <label>Dari tanggal<input className="hd-input" type="date" value={filter.startDate} max={filter.endDate || undefined} onChange={e => setFilter({ ...filter, startDate: e.target.value })} /></label>

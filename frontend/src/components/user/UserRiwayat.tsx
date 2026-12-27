@@ -19,6 +19,7 @@ interface UserRiwayatProps {
 export const UserRiwayat: React.FC<UserRiwayatProps> = ({ currentUser }) => {
   const [requests, setRequests] = useState<RequestTransaction[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [statusFilter, setStatusFilter] = useState('Semua Status');
@@ -54,6 +55,7 @@ export const UserRiwayat: React.FC<UserRiwayatProps> = ({ currentUser }) => {
   const fetchRequests = async (start = startDate, end = endDate, status = statusFilter) => {
     try {
       setLoading(true);
+      setLoadError('');
       let url = `/api/requests?userId=${currentUser.id}`;
       if (start) url += `&startDate=${start}`;
       if (end) url += `&endDate=${end}`;
@@ -61,8 +63,10 @@ export const UserRiwayat: React.FC<UserRiwayatProps> = ({ currentUser }) => {
 
       const res = await fetch(url);
       const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Gagal memuat data');
       setRequests(data.requests || []);
     } catch (err) {
+      setLoadError('Data gagal dimuat. Periksa koneksi lalu coba lagi.');
       console.error('Failed to fetch user requests:', err);
     } finally {
       setLoading(false);
@@ -93,7 +97,7 @@ export const UserRiwayat: React.FC<UserRiwayatProps> = ({ currentUser }) => {
     <div className="hd-outlet-history space-y-4">
       {/* Header */}
       <div>
-        <h1 className="text-lg sm:text-xl font-bold text-[#1E293B] tracking-tight">Riwayat Permintaan</h1>
+        <h1 className="sr-only">Riwayat Permintaan</h1>
         <p className="text-xs sm:text-sm text-[#64748B] mt-0.5">
           Arsip semua transaksi pengajuan barang yang pernah Anda buat.
         </p>
@@ -115,12 +119,12 @@ export const UserRiwayat: React.FC<UserRiwayatProps> = ({ currentUser }) => {
         />
 
         <div className="flex items-center space-x-1 sm:space-x-1.5 w-full sm:w-auto justify-end">
-          <label className="hd-status-filter-label text-[10px] sm:text-xs text-[#64748B] font-semibold shrink-0">Status:</label>
+          <label className="hd-status-filter-label text-[11px] sm:text-xs text-[#64748B] font-semibold shrink-0">Status:</label>
           <select
             id="user-status-filter"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            className="flex-1 sm:flex-initial px-2 py-0.5 sm:px-3 sm:py-1.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-[10px] sm:rounded-xl text-[10px] sm:text-xs text-[#1E293B] font-medium outline-none cursor-pointer focus:border-[#F0002B] min-h-[28px] sm:min-h-[36px]"
+            className="flex-1 sm:flex-initial px-2 py-0.5 sm:px-3 sm:py-1.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-[10px] sm:rounded-xl text-[11px] sm:text-xs text-[#1E293B] font-medium outline-none cursor-pointer focus:border-[#F0002B] min-h-[44px] sm:min-h-[36px]"
           >
             <option value="Semua Status">Semua Status</option>
             <option value="Pending">Pending</option>
@@ -132,12 +136,12 @@ export const UserRiwayat: React.FC<UserRiwayatProps> = ({ currentUser }) => {
         </div>
         {showOutletFilter && (
           <div className="flex items-center space-x-1 sm:space-x-1.5 w-full sm:w-auto justify-end">
-            <label htmlFor="user-outlet-filter" className="hd-status-filter-label text-[10px] sm:text-xs text-[#64748B] font-semibold shrink-0">Outlet:</label>
+            <label htmlFor="user-outlet-filter" className="hd-status-filter-label text-[11px] sm:text-xs text-[#64748B] font-semibold shrink-0">Outlet:</label>
             <select
               id="user-outlet-filter"
               value={outletFilter}
               onChange={(e) => setOutletFilter(e.target.value)}
-              className="flex-1 sm:flex-initial px-2 py-0.5 sm:px-3 sm:py-1.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-[10px] sm:rounded-xl text-[10px] sm:text-xs text-[#1E293B] font-medium outline-none cursor-pointer focus:border-[#F0002B] min-h-[28px] sm:min-h-[36px]"
+              className="flex-1 sm:flex-initial px-2 py-0.5 sm:px-3 sm:py-1.5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-[10px] sm:rounded-xl text-[11px] sm:text-xs text-[#1E293B] font-medium outline-none cursor-pointer focus:border-[#F0002B] min-h-[44px] sm:min-h-[36px]"
             >
               <option value="all">Semua Outlet</option>
               {outletOptions.map((outlet) => <option key={outlet.id} value={outlet.id}>{outlet.name}</option>)}
@@ -148,22 +152,22 @@ export const UserRiwayat: React.FC<UserRiwayatProps> = ({ currentUser }) => {
       </Toolbar>
 
       {notice && (
-        <p role="status" className="flex items-center gap-1.5 rounded-lg border border-[#A7E4C4] bg-[#EAF8F1] px-3 py-2 text-xs font-semibold text-[#1B9357]">
+        <p role="status" className="flex items-center gap-1.5 rounded-lg border border-[#A7E4C4] bg-[#EAF8F1] px-3 py-2 text-xs font-semibold text-[#15803D]">
           <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />{notice}
         </p>
       )}
 
       {/* Purchase recap: totals, per outlet, per item - no need to open each request */}
-      {!loading && (
+      {!loading && !loadError && (
         <section aria-labelledby="purchase-recap-title" className="space-y-3">
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
             <div className="rounded-xl border border-[#E2E8F0] bg-white p-3 sm:col-span-1">
-              <p id="purchase-recap-title" className="text-[10px] font-bold uppercase tracking-wider text-[#64748B]">Total Pembelian</p>
+              <p id="purchase-recap-title" className="text-[11px] font-bold text-[#64748B]">Total Pembelian</p>
               <p className="mt-1 text-lg font-bold tabular-nums text-[#1E293B] sm:text-2xl">{formatRupiah(recap.amount)}</p>
               <p className="mt-0.5 text-[11px] text-[#64748B]">{recap.requests} request · {recap.quantity.toLocaleString('id-ID')} unit · {periodText}</p>
             </div>
             <div className="rounded-xl border border-[#E2E8F0] bg-white p-3 sm:col-span-2">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-[#64748B]">Per Outlet</p>
+              <p className="text-[11px] font-bold text-[#64748B]">Per Outlet</p>
               {recap.byOutlet.length ? (
                 <ul className="mt-1.5 space-y-1">
                   {recap.byOutlet.map((outlet) => (
@@ -180,7 +184,7 @@ export const UserRiwayat: React.FC<UserRiwayatProps> = ({ currentUser }) => {
 
           {recap.byItem.length > 0 && (
             <details open className="overflow-hidden rounded-xl border border-[#E2E8F0] bg-white">
-              <summary className="cursor-pointer border-b border-[#E2E8F0] bg-[#F8FAFC]/60 px-3 py-2 text-[11px] font-bold uppercase tracking-wider text-[#64748B] sm:px-4">
+              <summary className="cursor-pointer border-b border-[#E2E8F0] bg-[#F8FAFC]/60 px-3 py-2 text-[11px] font-bold text-[#64748B] sm:px-4">
                 Pembelian per Barang ({recap.byItem.length})
               </summary>
               <div className="overflow-x-auto">
@@ -212,7 +216,7 @@ export const UserRiwayat: React.FC<UserRiwayatProps> = ({ currentUser }) => {
                   </tr></tfoot>
                 </table>
               </div>
-              <p className="border-t border-[#E2E8F0] px-3 py-1.5 text-[10px] text-[#64748B] sm:px-4">Dihitung dari barang yang disetujui gudang (qty disetujui × harga). Request pending, ditolak, atau dibatalkan tidak dihitung.</p>
+              <p className="border-t border-[#E2E8F0] px-3 py-1.5 text-[11px] text-[#64748B] sm:px-4">Dihitung dari barang yang disetujui gudang (qty disetujui × harga). Request pending, ditolak, atau dibatalkan tidak dihitung.</p>
             </details>
           )}
         </section>
@@ -221,12 +225,12 @@ export const UserRiwayat: React.FC<UserRiwayatProps> = ({ currentUser }) => {
       {/* Transactions List */}
       <div className="bg-white rounded-xl border border-[#E2E8F0] overflow-hidden ">
         <div className="px-3 py-2 sm:p-4 border-b border-[#E2E8F0] flex items-center justify-between bg-[#F8FAFC]/50">
-          <span className="text-[10px] sm:text-xs font-bold text-[#64748B] uppercase tracking-wider">
+          <span className="text-[11px] sm:text-xs font-bold text-[#64748B]">
             Total Transaksi: {shownRequests.length}
           </span>
         </div>
 
-        {loading ? <StateMessage kind="loading">Memuat riwayat...</StateMessage> : shownRequests.length > 0 ? (
+        {loading ? <StateMessage kind="loading">Memuat riwayat...</StateMessage> : loadError ? <StateMessage kind="error">{loadError} <button type="button" onClick={() => fetchRequests()} className="hd-button hd-button--secondary ml-2">Coba lagi</button></StateMessage> : shownRequests.length > 0 ? (
           <>
           <div className="hidden sm:block overflow-x-auto">
             <table className="w-full min-w-[780px] text-left text-xs">
@@ -239,8 +243,8 @@ export const UserRiwayat: React.FC<UserRiwayatProps> = ({ currentUser }) => {
                 <td><StatusBadge status={req.status} /></td>
                 <td className="whitespace-nowrap text-right font-semibold tabular-nums">{formatRupiah(req.totalAmount)}</td>
                 <td className="text-right"><div className="flex justify-end gap-1.5">
-                  {canCancel(req) && <button type="button" id={`btn-cancel-request-${req.id}`} onClick={() => setCancelTarget(req)} className="hd-button hd-button--secondary !min-h-[30px] !px-2.5 !text-[#D80027]"><PackageX size={14} aria-hidden="true" />Batalkan</button>}
-                  <button onClick={() => setSelectedTx(req)} className="hd-button hd-button--secondary !min-h-[30px] !px-2.5">Detail</button>
+                  {canCancel(req) && <button type="button" id={`btn-cancel-request-${req.id}`} onClick={() => setCancelTarget(req)} className="hd-button hd-button--secondary max-sm:!min-h-[44px] sm:!min-h-[30px] !px-2.5 !text-[#D80027]"><PackageX size={14} aria-hidden="true" />Batalkan</button>}
+                  <button onClick={() => setSelectedTx(req)} className="hd-button hd-button--secondary max-sm:!min-h-[44px] sm:!min-h-[30px] !px-2.5">Detail</button>
                 </div></td>
               </tr>)}</tbody>
             </table>

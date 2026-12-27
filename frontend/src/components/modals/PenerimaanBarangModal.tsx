@@ -351,7 +351,7 @@ export const PenerimaanBarangModal: React.FC<PenerimaanBarangModalProps> = ({
                 <h2 id="receiving-modal-title" className="text-sm sm:text-base font-bold tracking-tight">
                   Penerimaan Barang Masuk (Receiving)
                 </h2>
-                <p className="text-[10px] sm:text-xs text-[#94A3B8]">
+                <p className="text-[11px] sm:text-xs text-[#64748B]">
                   Pilih barang, tentukan vendor pemasok, kuantitas, dan harga beli satuan.
                 </p>
               </div>
@@ -359,7 +359,7 @@ export const PenerimaanBarangModal: React.FC<PenerimaanBarangModalProps> = ({
             <button
               onClick={onClose}
               aria-label="Tutup modal penerimaan"
-              className="p-2 text-gray-400 hover:text-white rounded-full hover:bg-white/10 transition-colors"
+              className="p-2 text-[#64748B] hover:text-white rounded-full hover:bg-white/10 transition-colors"
             >
               <X className="w-4 h-4 sm:w-5 sm:h-5" />
             </button>
@@ -368,7 +368,7 @@ export const PenerimaanBarangModal: React.FC<PenerimaanBarangModalProps> = ({
           {/* Success Screen with Direct Print Action */}
           {completedTransaction ? (
             <div className="p-4 sm:p-8 text-center space-y-4 overflow-y-auto">
-              <div className="w-12 h-12 sm:w-16 sm:h-16 bg-[#EAF8F1] text-[#1B9357] rounded-full mx-auto flex items-center justify-center ">
+              <div className="w-12 h-12 sm:w-16 sm:h-16 bg-[#EAF8F1] text-[#15803D] rounded-full mx-auto flex items-center justify-center ">
                 <CheckCircle2 className="w-7 h-7 sm:w-10 sm:h-10" />
               </div>
 
@@ -393,7 +393,7 @@ export const PenerimaanBarangModal: React.FC<PenerimaanBarangModalProps> = ({
                 </div>
                 <div className="flex justify-between font-semibold">
                   <span className="text-[#64748B]">Status Stok:</span>
-                  <span className="text-[#1B9357] font-bold">Tercatat ke Stok Utama (Unified Pool)</span>
+                  <span className="text-[#15803D] font-bold">Tercatat ke Stok Utama (Unified Pool)</span>
                 </div>
               </div>
 
@@ -424,7 +424,7 @@ export const PenerimaanBarangModal: React.FC<PenerimaanBarangModalProps> = ({
             <div className="min-h-0 flex-1 p-4 sm:p-4 overflow-y-auto overscroll-contain space-y-4">
               {/* Error Alert */}
               {errorMessage && (
-                <div className="p-2 sm:p-3 bg-red-50 border border-red-200 text-red-700 text-[10px] sm:text-xs font-semibold rounded-[10px] sm:rounded-[12px] flex items-center space-x-2">
+                <div className="p-2 sm:p-3 bg-red-50 border border-red-200 text-red-700 text-[11px] sm:text-xs font-semibold rounded-[10px] sm:rounded-[12px] flex items-center space-x-2">
                   <AlertCircle className="w-3.5 h-3.5 shrink-0" />
                   <span>{errorMessage}</span>
                 </div>
@@ -486,7 +486,7 @@ export const PenerimaanBarangModal: React.FC<PenerimaanBarangModalProps> = ({
                         <span className="text-[#F0002B]">*</span>
                       </span>
                       {currentVendor && (
-                        <span className="text-[10px] sm:text-[11px] font-mono font-bold text-[#1E293B]">
+                        <span className="text-[11px] sm:text-[11px] font-mono font-bold text-[#1E293B]">
                           [{currentVendor.vendorCode}]
                         </span>
                       )}
@@ -579,7 +579,7 @@ export const PenerimaanBarangModal: React.FC<PenerimaanBarangModalProps> = ({
                         <div className="text-xs leading-relaxed text-[#64748B]">
                           Stok saat ini: <strong className="font-medium text-[#1E293B]">{currentItem.currentStock} pcs</strong>
                           <span className="mx-1.5" aria-hidden="true">·</span>
-                          Setelah penerimaan ini: <strong className="font-medium text-[#1B9357]">{currentItem.currentStock + Number(quantity || 0)} pcs</strong>
+                          Setelah penerimaan ini: <strong className="font-medium text-[#15803D]">{currentItem.currentStock + Number(quantity || 0)} pcs</strong>
                         </div>
                       )}
                     </div>
@@ -672,8 +672,8 @@ export const PenerimaanBarangModal: React.FC<PenerimaanBarangModalProps> = ({
                       <dd className="text-sm font-semibold font-mono text-[#1E293B]">{formatRupiah(totalItemVal)}</dd>
                     </div>
                     <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 rounded-[8px] bg-[#EAF8F1] px-2.5 py-2">
-                      <dt className="text-xs sm:text-sm font-medium text-[#1B9357]">Estimasi harga rata-rata terbaru</dt>
-                      <dd className="text-sm sm:text-base font-bold font-mono text-[#1B9357]">
+                      <dt className="text-xs sm:text-sm font-medium text-[#15803D]">Estimasi harga rata-rata terbaru</dt>
+                      <dd className="text-sm sm:text-base font-bold font-mono text-[#15803D]">
                         {previewAvgAfter > 0 ? `${formatRupiah(previewAvgAfter)} / item` : '—'}
                       </dd>
                     </div>
@@ -691,9 +691,9 @@ export const PenerimaanBarangModal: React.FC<PenerimaanBarangModalProps> = ({
 
                 {/* Subtotal & Add Button */}
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-3 px-1 sm:px-2">
-                  <div className="text-[10px] sm:text-xs text-[#64748B]">
+                  <div className="text-[11px] sm:text-xs text-[#64748B]">
                     Subtotal item ini:{' '}
-                    <span className="text-[10px] text-gray-500 font-mono">
+                    <span className="text-[11px] text-gray-500 font-mono">
                       ({quantity} pcs × {formatRupiah(Number(price) || 0)}) ={' '}
                     </span>
                     <strong className="text-xs sm:text-sm font-bold text-[#F0002B] font-mono">
@@ -704,10 +704,10 @@ export const PenerimaanBarangModal: React.FC<PenerimaanBarangModalProps> = ({
                   <button
                     id="btn-tambah-ke-daftar-terima"
                     type="submit"
-                    className="inline-flex items-center justify-center space-x-1 px-3 py-1.5 sm:px-4 sm:py-2 bg-white hover:bg-gray-50 text-[#1E293B] text-[10px] sm:text-xs font-bold rounded-[10px] sm:rounded-xl border border-[#E2E8F0]  transition-all cursor-pointer min-h-[32px] sm:min-h-[38px]"
+                    className="inline-flex items-center justify-center space-x-1 px-3 py-1.5 sm:px-4 sm:py-2 bg-white hover:bg-gray-50 text-[#1E293B] text-[11px] sm:text-xs font-bold rounded-[10px] sm:rounded-xl border border-[#E2E8F0]  transition-all cursor-pointer min-h-[44px] sm:min-h-[38px]"
                   >
                     <Plus className="w-3.5 h-3.5 text-[#F0002B]" />
-                    <span>+ Masukkan ke Daftar Batch</span>
+                    <span>Masukkan ke Daftar Batch</span>
                   </button>
                 </div>
               </form>
@@ -715,23 +715,23 @@ export const PenerimaanBarangModal: React.FC<PenerimaanBarangModalProps> = ({
               {/* Staged Items List if any */}
               {stagedList.length > 0 && (
                 <div className="border border-[#E2E8F0] rounded-xl overflow-hidden bg-white">
-                  <div className="p-2 sm:p-3 bg-[#F8FAFC] border-b border-[#E2E8F0] flex items-center justify-between text-[10px] sm:text-xs font-bold text-[#1E293B]">
+                  <div className="p-2 sm:p-3 bg-[#F8FAFC] border-b border-[#E2E8F0] flex items-center justify-between text-[11px] sm:text-xs font-bold text-[#1E293B]">
                     <span>Daftar Barang Diterima ({stagedList.length})</span>
                     <span className="text-[#F0002B] font-mono">{formatRupiah(totalReceiptValue)}</span>
                   </div>
                   <div className="divide-y divide-[#E2E8F0]">
                     {stagedList.map((item) => (
-                      <div key={item.id} className="p-2 sm:p-3 flex items-center justify-between text-[10px] sm:text-xs">
+                      <div key={item.id} className="p-2 sm:p-3 flex items-center justify-between text-[11px] sm:text-xs">
                         <div className="space-y-0.5">
                           <div className="font-bold text-[#1E293B]">{item.itemName}</div>
-                          <div className="text-[10px] sm:text-[11px] text-[#64748B] flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                          <div className="text-[11px] sm:text-[11px] text-[#64748B] flex flex-wrap items-center gap-x-2 gap-y-0.5">
                             <span>Vendor: <strong className="text-[#1E293B]">[{item.vendorCode}] {item.vendorName}</strong></span>
                             <span>•</span>
                             <span>Qty: <strong className="text-[#1E293B] font-mono">{item.quantity} pcs</strong> @ {formatRupiah(item.price)}</span>
                             {item.avgCostAfter && item.avgCostAfter > 0 && (
                               <>
                                 <span>•</span>
-                                <span className="text-[#1B9357] font-semibold bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
+                                <span className="text-[#15803D] font-semibold bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
                                   Rata-Rata Setelahnya: <strong>{formatRupiah(item.avgCostAfter)}/item</strong>
                                 </span>
                               </>
@@ -742,7 +742,7 @@ export const PenerimaanBarangModal: React.FC<PenerimaanBarangModalProps> = ({
                           <span className="font-bold text-[#1E293B] font-mono">{formatRupiah(item.subtotal)}</span>
                           <button
                             onClick={() => handleRemoveStagedItem(item.id)}
-                            className="p-1 text-red-500 hover:bg-red-50 rounded-[6px]"
+                            className="inline-flex items-center justify-center max-sm:min-h-[44px] max-sm:min-w-[44px] p-1 text-red-500 hover:bg-red-50 rounded-[6px]"
                             title="Hapus"
                           >
                             <Trash2 className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
@@ -760,7 +760,7 @@ export const PenerimaanBarangModal: React.FC<PenerimaanBarangModalProps> = ({
           {!completedTransaction && (
             <div className="shrink-0 px-4 sm:px-5 py-3 bg-[#F8FAFC] border-t border-[#E2E8F0] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
               <div>
-                <span className="text-[10px] sm:text-[11px] text-[#64748B] block uppercase font-bold tracking-wider">
+                <span className="text-[11px] sm:text-[11px] text-[#64748B] block font-bold">
                   Total Penerimaan ({totalReceiptQty} pcs)
                 </span>
                 <span className="text-sm sm:text-base font-bold text-[#F0002B] font-mono">

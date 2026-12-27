@@ -14,6 +14,8 @@ import {
   AlertCircle,
   Layers,
   Sparkles,
+  X,
+  ArrowRight,
 } from 'lucide-react';
 import { InventoryItem, User, Vendor } from '../../types.ts';
 import { StockStatusBadge } from '../common/StockStatusBadge.tsx';
@@ -43,6 +45,7 @@ export const WarehouseInventory: React.FC<WarehouseInventoryProps> = ({ currentU
   const [items, setItems] = useState<InventoryItem[]>([]);
   const [vendors, setVendors] = useState<Vendor[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
 
@@ -61,6 +64,7 @@ export const WarehouseInventory: React.FC<WarehouseInventoryProps> = ({ currentU
   const fetchData = async () => {
     try {
       setLoading(true);
+      setLoadError('');
       const [itemsRes, vendorsRes] = await Promise.all([
         fetch('/api/inventory'),
         fetch('/api/vendors'),
@@ -68,9 +72,11 @@ export const WarehouseInventory: React.FC<WarehouseInventoryProps> = ({ currentU
       const itemsData = await itemsRes.json();
       const vendorsData = await vendorsRes.json();
 
+      if (!itemsRes.ok || !vendorsRes.ok) throw new Error(itemsData.error || vendorsData.error || 'Gagal memuat data');
       setItems(itemsData.items || []);
       setVendors(vendorsData.vendors || []);
     } catch (err) {
+      setLoadError('Data gagal dimuat. Periksa koneksi lalu coba lagi.');
       console.error('Failed to load inventory data:', err);
     } finally {
       setLoading(false);
@@ -200,7 +206,7 @@ export const WarehouseInventory: React.FC<WarehouseInventoryProps> = ({ currentU
       {/* Top Action Header */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-4">
         <div>
-          <h1 className="text-lg sm:text-xl font-bold text-[#1E293B] tracking-tight">
+          <h1 className="sr-only">
             Inventory
           </h1>
           <p className="text-xs sm:text-sm text-[#64748B] mt-0.5">
@@ -224,9 +230,9 @@ export const WarehouseInventory: React.FC<WarehouseInventoryProps> = ({ currentU
           <Button
             id="btn-open-crud-barang"
             onClick={handleOpenCreateItem}
-            variant="primary"
+            variant="secondary"
           >
-            <Package className="w-3 h-3 sm:w-4 sm:h-4 text-[#FFB800] shrink-0" />
+            <Package className="w-3 h-3 sm:w-4 sm:h-4 shrink-0" />
             <span>Barang Baru</span>
           </Button>
 
@@ -236,7 +242,7 @@ export const WarehouseInventory: React.FC<WarehouseInventoryProps> = ({ currentU
             onClick={handleOpenCreateVendor}
             variant="secondary"
           >
-            <Building2 className="w-3 h-3 sm:w-4 sm:h-4 text-[#F0002B] shrink-0" />
+            <Building2 className="w-3 h-3 sm:w-4 sm:h-4 shrink-0" />
             <span>Kelola Vendor</span>
           </Button>
         </div>}
@@ -247,8 +253,8 @@ export const WarehouseInventory: React.FC<WarehouseInventoryProps> = ({ currentU
         <div className="flex items-center space-x-2 sm:space-x-2.5">
           <Layers className="w-3.5 h-3.5 sm:w-5 sm:h-5 text-[#2563EB] shrink-0" />
           <div>
-            <span className="font-bold text-[10px] sm:text-xs text-[#1E40AF]">Stok terintegrasi</span>
-            <p className="text-[10px] sm:text-xs text-[#1E3A8A] mt-0.5">
+            <span className="font-bold text-[11px] sm:text-xs text-[#1E40AF]">Stok terintegrasi</span>
+            <p className="text-[11px] sm:text-xs text-[#1E3A8A] mt-0.5">
               Barang dari berbagai vendor terhubung ke satu stok. Harga beli rata-rata dan harga jual dicatat terpisah.
             </p>
           </div>
@@ -259,14 +265,14 @@ export const WarehouseInventory: React.FC<WarehouseInventoryProps> = ({ currentU
             setLegacyModalStep(4);
             setIsLegacyModalOpen(true);
           }}
-          className="text-[10px] sm:text-xs font-bold text-[#2563EB] hover:text-[#1D4ED8] underline shrink-0 cursor-pointer"
+          className="text-[11px] sm:text-xs font-bold text-[#2563EB] hover:text-[#1D4ED8] underline shrink-0 cursor-pointer"
         >
-          Lihat Mode Form Cepat HD R&amp;S →
+          Lihat Mode Form Cepat HD R&amp;S <ArrowRight className="inline h-3.5 w-3.5" aria-hidden="true" />
         </button>
       </div>
 
       {/* Sub Tabs Navigator */}
-      <div className="flex items-center space-x-1 sm:space-x-2 border-b border-[#E2E8F0] pb-0.5 sm:pb-1 overflow-x-auto text-[10px] sm:text-xs">
+      <div className="flex items-center space-x-1 sm:space-x-2 border-b border-[#E2E8F0] pb-0.5 sm:pb-1 overflow-x-auto text-[11px] sm:text-xs">
         <button
           id="tab-stok-barang"
           onClick={() => selectSection('stok')}
@@ -330,14 +336,14 @@ export const WarehouseInventory: React.FC<WarehouseInventoryProps> = ({ currentU
                 ? 'Cari nama vendor atau kode vendor (VND-xx)...'
                 : 'Cari nama barang, vendor pengirim, kode vendor...'
             }
-            className="w-full pl-8 pr-2.5 py-1 sm:pl-10 sm:pr-4 sm:py-2 bg-[#F8FAFC] border border-[#E2E8F0] rounded-[10px] sm:rounded-xl text-[10px] sm:text-xs text-[#1E293B] outline-none focus:border-[#F0002B]"
+            className="w-full pl-8 pr-2.5 py-1 sm:pl-10 sm:pr-4 sm:py-2 bg-[#F8FAFC] border border-[#E2E8F0] rounded-[10px] sm:rounded-xl text-[11px] sm:text-xs text-[#1E293B] outline-none focus:border-[#F0002B]"
           />
         </div>
 
         <div className="flex flex-wrap items-center gap-2 sm:gap-3">
           {activeTab === 'stok' && (
-            <details className="relative">
-              <summary className="list-none cursor-pointer rounded-[10px] border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-[10px] sm:text-xs font-semibold text-[#1E293B]">
+            <details data-menu className="relative">
+              <summary className="list-none cursor-pointer rounded-[10px] border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-[11px] sm:text-xs font-semibold text-[#1E293B]">
                 Kategori: {selectedCategories.length ? `${selectedCategories.length} dipilih` : 'Semua Kategori'}
               </summary>
               <div className="absolute right-0 z-20 mt-1 w-56 rounded-xl border border-[#E2E8F0] bg-white p-2 shadow-lg">
@@ -369,7 +375,7 @@ export const WarehouseInventory: React.FC<WarehouseInventoryProps> = ({ currentU
               </div>
             </details>
           )}
-          <span className="text-[10px] sm:text-xs text-[#64748B]">Menampilkan <strong>{activeTab === 'vendors' ? filteredVendors.length : filteredItems.length}</strong> data</span>
+          <span className="text-[11px] sm:text-xs text-[#64748B]">Menampilkan <strong>{activeTab === 'vendors' ? filteredVendors.length : filteredItems.length}</strong> data</span>
         </div>
       </Toolbar>}
 
@@ -378,10 +384,10 @@ export const WarehouseInventory: React.FC<WarehouseInventoryProps> = ({ currentU
       {/* TAB 1: STOK BARANG (UNIFIED LIST) */}
       {activeTab === 'stok' && (
         <div className="hd-table-surface">
-          {loading ? <StateMessage kind="loading">Memuat stok persediaan gudang...</StateMessage> : filteredItems.length ? (
+          {loading ? <StateMessage kind="loading">Memuat stok persediaan gudang...</StateMessage> : loadError ? <StateMessage kind="error">{loadError} <button type="button" onClick={() => fetchData()} className="hd-button hd-button--secondary ml-2">Coba lagi</button></StateMessage> : filteredItems.length ? (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[840px] text-left text-xs">
-                <thead><tr><th className="w-24">Kode Barang</th><th>Nama Barang</th><th className="w-32">Kategori</th><th className="w-16">Satuan</th><th className="w-16 text-right">Stok</th><th className="w-32 text-left">Status</th><th className="w-32 text-right">Harga Katalog</th><th className="w-36 text-right">Harga Rata-rata</th><th className="w-36 text-right">Aksi</th></tr></thead>
+              <table className="w-full min-w-[880px] text-left text-xs">
+                <thead><tr><th className="w-24">Kode Barang</th><th className="min-w-[180px]">Nama Barang</th><th className="w-32">Kategori</th><th className="w-16">Satuan</th><th className="w-16 text-right">Stok</th><th className="w-24 text-left">Status</th><th className="w-24 text-right">Harga Katalog</th><th className="w-24 text-right">Harga Rata-rata</th><th className="w-32 text-right">Aksi</th></tr></thead>
                 <tbody>{filteredItems.map((item) => (
                   <tr key={item.id}>
                     <td className="whitespace-nowrap font-mono text-[11px]">{item.itemCode}</td>
@@ -393,7 +399,7 @@ export const WarehouseInventory: React.FC<WarehouseInventoryProps> = ({ currentU
                     <td className="whitespace-nowrap text-right text-[#64748B] tabular-nums">{item.avgPurchasePrice && item.avgPurchasePrice > 0 ? formatRupiah(item.avgPurchasePrice) : '—'}</td>
                     <td className="whitespace-nowrap text-right">
                       <div className="flex items-center justify-end gap-1">
-                        <Button variant="primary" className="!min-h-7 !px-2 !py-1 !text-[11px]" onClick={() => handleOpenReceive(item.id)} title="Catat penerimaan stok"><ArrowDownToLine className="h-3 w-3" />Terima</Button>
+                        <Button variant="secondary" className="max-sm:!min-h-[44px] sm:!min-h-[30px] !px-2 !py-1 !text-[11px]" onClick={() => handleOpenReceive(item.id)} title="Catat penerimaan stok"><ArrowDownToLine className="h-3 w-3" />Terima</Button>
                         <button onClick={() => handleOpenItemEdit(item)} className="hd-icon-button hd-button--ghost" title="Edit Barang" aria-label={`Edit ${item.itemName}`}><Edit2 className="mx-auto h-3.5 w-3.5" /></button>
                         <button onClick={() => handleDeleteItem(item)} className="hd-icon-button hd-button--ghost text-rose-600" title="Hapus Barang" aria-label={`Hapus ${item.itemName}`}><Trash2 className="mx-auto h-3.5 w-3.5" /></button>
                       </div>
@@ -411,20 +417,20 @@ export const WarehouseInventory: React.FC<WarehouseInventoryProps> = ({ currentU
         <div className="bg-white rounded-xl border border-[#E2E8F0] overflow-hidden ">
           <div className="p-2.5 sm:p-4 border-b border-[#E2E8F0] bg-[#F8FAFC]/60 flex items-center justify-between gap-2">
             <div>
-              <span className="text-[10px] sm:text-xs font-bold text-[#1E293B] uppercase tracking-wider block">
+              <span className="text-[11px] sm:text-xs font-bold text-[#1E293B] block">
                 Master Data Vendor ({filteredVendors.length} Rekanan)
               </span>
-              <p className="text-[10px] sm:text-[11px] text-[#64748B]">
+              <p className="text-[11px] sm:text-[11px] text-[#64748B]">
                 Kelola kode vendor dan nama vendor pengadaan bahan baku.
               </p>
             </div>
 
             <button
               onClick={() => setIsVendorModalOpen(true)}
-              className="inline-flex items-center space-x-1 px-2 py-1 sm:px-3.5 sm:py-1.5 bg-[#F0002B] hover:bg-[#D80027] text-white text-[10px] sm:text-xs font-bold rounded-[8px] sm:rounded-[12px]  cursor-pointer shrink-0"
+              className="inline-flex items-center space-x-1 px-2 py-1 sm:px-3.5 sm:py-1.5 bg-[#F0002B] hover:bg-[#D80027] text-white text-[11px] sm:text-xs font-bold rounded-[8px] sm:rounded-[12px]  cursor-pointer shrink-0"
             >
               <Plus className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
-              <span>+ Vendor</span>
+              <span>Vendor</span>
             </button>
           </div>
 
@@ -436,26 +442,26 @@ export const WarehouseInventory: React.FC<WarehouseInventoryProps> = ({ currentU
                   className="p-2.5 sm:p-4 flex items-center justify-between hover:bg-[#F8FAFC] transition-colors gap-2"
                 >
                   <div className="flex items-center space-x-2 sm:space-x-3 min-w-0">
-                    <span className="w-4 sm:w-5 text-center text-[10px] sm:text-xs font-mono text-[#64748B]">{idx + 1}</span>
-                    <div className="w-6 h-6 sm:w-9 sm:h-9 rounded-[6px] sm:rounded-[10px] bg-slate-100 flex items-center justify-center text-[#1E293B] font-mono font-bold text-[10px] sm:text-xs shrink-0">
+                    <span className="w-4 sm:w-5 text-center text-[11px] sm:text-xs font-mono text-[#64748B]">{idx + 1}</span>
+                    <div className="w-6 h-6 sm:w-9 sm:h-9 rounded-[6px] sm:rounded-[10px] bg-slate-100 flex items-center justify-center text-[#1E293B] font-mono font-bold text-[11px] sm:text-xs shrink-0">
                       {vendor.vendorCode}
                     </div>
                     <div className="min-w-0">
                       <h4 className="font-bold text-xs sm:text-sm text-[#1E293B] truncate">{vendor.vendorName}</h4>
-                      <span className="text-[10px] sm:text-xs text-[#64748B] font-mono block truncate">Kode: {vendor.vendorCode}</span>
+                      <span className="text-[11px] sm:text-xs text-[#64748B] font-mono block truncate">Kode: {vendor.vendorCode}</span>
                     </div>
                   </div>
 
                   <div className="flex items-center space-x-1 sm:space-x-1.5 shrink-0">
                     <button
                       onClick={() => handleOpenVendorEdit(vendor)}
-                      className="px-2 py-0.5 sm:px-3 sm:py-1.5 bg-white hover:bg-slate-100 text-[#1E293B] text-[10px] sm:text-xs font-semibold rounded-[6px] sm:rounded-[10px] border border-[#E2E8F0] transition-colors"
+                      className="min-h-[44px] px-3 sm:min-h-0 sm:py-1.5 bg-white hover:bg-slate-100 text-[#1E293B] text-[11px] sm:text-xs font-semibold rounded-[10px] border border-[#E2E8F0] transition-colors"
                     >
                       Edit
                     </button>
                     <button
                       onClick={() => handleDeleteVendor(vendor)}
-                      className="p-1 sm:p-1.5 text-red-500 hover:text-red-700 hover:bg-red-50 rounded-[6px] sm:rounded-[10px] border border-red-200 transition-colors"
+                      className="inline-flex items-center justify-center max-sm:min-h-[44px] max-sm:min-w-[44px] p-1 sm:p-1.5 text-red-500 hover:text-red-700 hover:bg-red-50 rounded-[6px] sm:rounded-[10px] border border-red-200 transition-colors"
                       title="Hapus Vendor"
                     >
                       <Trash2 className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
@@ -475,20 +481,20 @@ export const WarehouseInventory: React.FC<WarehouseInventoryProps> = ({ currentU
         <div className="bg-white rounded-xl border border-[#E2E8F0] overflow-hidden ">
           <div className="p-2.5 sm:p-4 border-b border-[#E2E8F0] bg-[#F8FAFC]/60 flex items-center justify-between gap-2">
             <div>
-              <span className="text-[10px] sm:text-xs font-bold text-[#1E293B] uppercase tracking-wider block">
+              <span className="text-[11px] sm:text-xs font-bold text-[#1E293B] block">
                 Katalog Master Barang ({filteredItems.length} Item)
               </span>
-              <p className="text-[10px] sm:text-[11px] text-[#64748B]">
+              <p className="text-[11px] sm:text-[11px] text-[#64748B]">
                 Kelola nama barang, harga baku standar, dan vendor default.
               </p>
             </div>
 
             <button
               onClick={handleOpenCreateItem}
-              className="inline-flex items-center space-x-1 px-2 py-1 sm:px-3.5 sm:py-1.5 bg-[#F0002B] hover:bg-[#D80027] text-white text-[10px] sm:text-xs font-bold rounded-[8px] sm:rounded-[12px]  cursor-pointer shrink-0"
+              className="inline-flex items-center space-x-1 px-2 py-1 sm:px-3.5 sm:py-1.5 bg-[#F0002B] hover:bg-[#D80027] text-white text-[11px] sm:text-xs font-bold rounded-[8px] sm:rounded-[12px]  cursor-pointer shrink-0"
             >
               <Plus className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
-              <span>+ Barang</span>
+              <span>Barang</span>
             </button>
           </div>
 
@@ -499,10 +505,10 @@ export const WarehouseInventory: React.FC<WarehouseInventoryProps> = ({ currentU
                 className="p-2.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-3 hover:bg-[#F8FAFC] transition-colors"
               >
                 <div className="flex items-center space-x-2 sm:space-x-3 min-w-0">
-                  <span className="w-4 sm:w-5 text-center text-[10px] sm:text-xs font-mono text-[#64748B]">{idx + 1}</span>
+                  <span className="w-4 sm:w-5 text-center text-[11px] sm:text-xs font-mono text-[#64748B]">{idx + 1}</span>
                   <div className="min-w-0">
                     <h4 className="font-bold text-xs sm:text-sm text-[#1E293B] truncate">{item.itemName}</h4>
-                    <span className="text-[10px] sm:text-xs text-[#64748B] flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5">
+                    <span className="text-[11px] sm:text-xs text-[#64748B] flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5">
                       <span>Kategori: <strong className="text-[#1E293B]">{item.category}</strong></span>
                       <span>•</span>
                       <span>Kode: <strong className="font-mono text-[#1E293B]">{item.itemCode}</strong></span>
@@ -513,22 +519,23 @@ export const WarehouseInventory: React.FC<WarehouseInventoryProps> = ({ currentU
                       <span>•</span>
                       <span>Stok: <strong>{item.currentStock} pcs</strong></span>
                     </span>
-                    <div className="mt-1 flex items-center space-x-1.5 text-[10px]">
+                    <div className="mt-1 flex items-center space-x-1.5 text-[11px]">
                       <span className="text-[#64748B]">Vendor Default:</span>
                       {item.vendorName ? (
-                        <span className="inline-flex items-center space-x-1 px-1.5 py-0.2 rounded bg-amber-50 border border-amber-200 text-amber-800 text-[10px] sm:text-[10px] font-semibold">
+                        <span className="inline-flex items-center space-x-1 px-1.5 py-0.2 rounded bg-amber-50 border border-amber-200 text-amber-800 text-[11px] sm:text-[11px] font-semibold">
                           <span>[{item.vendorCode || 'VND'}] {item.vendorName}</span>
                           <button
                             type="button"
                             onClick={() => handleUnlinkItemVendor(item)}
-                            className="text-red-500 hover:text-red-700 font-bold ml-1 cursor-pointer text-xs"
+                            aria-label="Hapus keterikatan vendor dari barang ini"
+                            className="ml-1 inline-grid h-6 w-6 place-items-center rounded text-red-600 hover:bg-red-100 hover:text-red-700 cursor-pointer"
                             title="Hapus keterikatan vendor dari barang ini"
                           >
-                            ×
+                            <X className="h-3.5 w-3.5" aria-hidden="true" />
                           </button>
                         </span>
                       ) : (
-                        <span className="text-gray-400 italic text-[10px]">Tanpa Vendor Terikat</span>
+                        <span className="text-[#64748B] italic text-[11px]">Tanpa Vendor Terikat</span>
                       )}
                     </div>
                   </div>
@@ -537,13 +544,13 @@ export const WarehouseInventory: React.FC<WarehouseInventoryProps> = ({ currentU
                 <div className="flex items-center justify-end space-x-1.5 sm:space-x-2 border-t sm:border-t-0 pt-1 sm:pt-0 border-[#E2E8F0]">
                   <button
                     onClick={() => handleOpenItemEdit(item)}
-                    className="px-2 py-0.5 sm:px-3 sm:py-1.5 bg-white hover:bg-slate-100 text-[#1E293B] text-[10px] sm:text-xs font-semibold rounded-[6px] sm:rounded-[10px] border border-[#E2E8F0] transition-colors"
+                    className="min-h-[44px] px-3 sm:min-h-0 sm:py-1.5 bg-white hover:bg-slate-100 text-[#1E293B] text-[11px] sm:text-xs font-semibold rounded-[10px] border border-[#E2E8F0] transition-colors"
                   >
                     Edit
                   </button>
                   <button
                     onClick={() => handleDeleteItem(item)}
-                    className="p-1 text-red-500 hover:text-red-700 hover:bg-red-50 rounded-[6px] sm:rounded-[10px] transition-colors"
+                    className="inline-flex items-center justify-center max-sm:min-h-[44px] max-sm:min-w-[44px] p-1 text-red-500 hover:text-red-700 hover:bg-red-50 rounded-[6px] sm:rounded-[10px] transition-colors"
                     title="Hapus"
                   >
                     <Trash2 className="w-3 h-3 sm:w-3.5 sm:h-3.5" />

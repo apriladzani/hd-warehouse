@@ -44,7 +44,7 @@ export const DateFilter: React.FC<DateFilterProps> = ({
       onSubmit={handleApply}
       className={`hd-date-filter flex flex-wrap items-center gap-2 text-xs w-full sm:w-auto ${className}`}
     >
-      <div className="flex items-center gap-1.5 bg-white px-2.5 py-1 rounded-lg border border-[#E2E8F0] flex-1 sm:flex-initial min-h-[34px]">
+      <div className="flex items-center gap-1.5 bg-white px-2.5 py-1 rounded-lg border border-[#E2E8F0] flex-1 sm:flex-initial min-h-[44px] sm:min-h-[34px]">
         <Calendar className="w-2.5 h-2.5 sm:w-3.5 sm:h-3.5 text-[#64748B] shrink-0" />
         <input
           id="date-filter-start"
@@ -55,7 +55,7 @@ export const DateFilter: React.FC<DateFilterProps> = ({
           aria-label="Dari tanggal"
           className="text-xs text-[#1E293B] bg-transparent outline-none cursor-pointer flex-1 sm:flex-none w-[112px] p-0"
         />
-        <span className="text-[#64748B] text-[10px] sm:text-xs shrink-0">—</span>
+        <span className="text-[#64748B] text-[11px] sm:text-xs shrink-0">—</span>
         <input
           id="date-filter-end"
           type="date"

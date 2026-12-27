@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { ArrowDown, ArrowUp, CheckCircle2, Copy, Pencil, Plus, RefreshCw, Save, Trash2, X } from 'lucide-react';
-import { Button, StateMessage } from '../components/common/UI.tsx';
+import { Button, StateMessage, useEscape } from '../components/common/UI.tsx';
 import { auditApi, dateTimeText, Panel, type AuditFormat } from './AuditWorkspace.tsx';
 
 type Draft = { id: number | null; name: string; description: string; sections: { title: string; items: string[] }[] };
@@ -71,10 +71,11 @@ export function AuditFormats() {
     setBusy(true); setError(''); setMessage('');
     try { await action(); setMessage(done); setRemoving(null); setRevision(v => v + 1); } catch (e) { setError(e instanceof Error ? e.message : 'Gagal.'); } finally { setBusy(false); }
   };
+  useEscape(Boolean(removing) && !busy, () => setRemoving(null));
   const editing = draft && formats?.find(f => f.id === draft.id);
 
   return <div className="fn-workspace">
-    <header className="fn-heading"><div><p className="fn-eyebrow">AUDITOR · HD MANAGEMENT SYSTEM</p><h1>Format Checklist</h1><p className="fn-muted">Format aktif dipakai Form Audit. Laporan yang sudah tersimpan menyimpan salinan checklist-nya sendiri, jadi mengubah format tidak mengubah laporan lama.</p></div>
+    <header className="fn-heading"><div><h1 className="sr-only">Format Checklist</h1><p className="fn-muted">Format aktif dipakai Form Audit. Laporan yang sudah tersimpan menyimpan salinan checklist-nya sendiri, jadi mengubah format tidak mengubah laporan lama.</p></div>
       <div className="fn-actions"><Button onClick={() => setRevision(v => v + 1)}><RefreshCw size={14} />Muat ulang</Button>{!draft && <Button variant="primary" onClick={() => open(null)}><Plus size={14} />Buat format</Button>}</div></header>
     {message && <p className="fn-notice" role="status"><CheckCircle2 size={16} />{message}</p>}
     {error && <StateMessage kind="error">{error}</StateMessage>}
@@ -85,7 +86,7 @@ export function AuditFormats() {
         <td>{f.isActive ? <span className="fn-status fn-status--available">Aktif</span> : <span className="fn-muted">Tidak aktif</span>}</td>
         <td className="fn-right">{f.sections.length}</td><td className="fn-right">{f.itemCount}</td><td className="fn-right">{f.reportCount} laporan</td>
         <td>{f.updatedAt ? `${dateTimeText(f.updatedAt)} · ${f.updatedByName}` : `${dateTimeText(f.createdAt)} · ${f.createdByName ?? '—'}`}</td>
-        <td><div className="fn-actions">
+        <td><div className="fn-actions au-row-actions">
           <Button variant="ghost" aria-label={`Edit ${f.name}`} title="Edit" disabled={busy} onClick={() => open(f)}><Pencil size={14} /></Button>
           <Button variant="ghost" aria-label={`Salin ${f.name}`} title="Salin jadi format baru" disabled={busy} onClick={() => open(f, true)}><Copy size={14} /></Button>
           {!f.isActive && <Button disabled={busy} onClick={() => void act(() => auditApi(`/formats/${f.id}/activate`, { method: 'POST' }), `Format "${f.name}" sekarang aktif.`)}>Aktifkan</Button>}

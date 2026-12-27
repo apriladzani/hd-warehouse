@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { useEscape } from '../common/UI.tsx';
 import { createPortal } from 'react-dom';
 import { Printer, X, FileText } from 'lucide-react';
 import { formatRupiah, formatDateIndo, terbilangRupiah } from '../../lib/format.ts';
@@ -288,6 +289,8 @@ export const PrintableTransactionA4: React.FC<PrintableTransactionA4Props> = ({ 
     window.addEventListener('afterprint', after);
     return () => { window.removeEventListener('beforeprint', before); window.removeEventListener('afterprint', after); document.title = original; };
   }, [isOpen, docCode]);
+
+  useEscape(isOpen, onClose);
 
   if (!isOpen || !data) return null;
   const handlePrint = () => { if (ready) window.print(); };

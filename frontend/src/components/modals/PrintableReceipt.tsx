@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useEscape } from '../common/UI.tsx';
 import { createPortal } from 'react-dom';
 import { Bluetooth, Printer, X, Receipt } from 'lucide-react';
 import { formatRupiah, formatDateIndo } from '../../lib/format.ts';
@@ -114,6 +115,8 @@ export const PrintableReceipt: React.FC<PrintableReceiptProps> = ({ isOpen, onCl
     window.addEventListener('afterprint', after);
     return () => { window.removeEventListener('beforeprint', before); window.removeEventListener('afterprint', after); document.title = original; };
   }, [isOpen, docCode]);
+
+  useEscape(isOpen, onClose);
 
   if (!isOpen || !data) return null;
   const handlePrint = () => { if (ready) window.print(); };

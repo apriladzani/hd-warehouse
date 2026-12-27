@@ -1,10 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Download, History, Pencil, Plus, Printer, RefreshCw, Trash2, X } from 'lucide-react';
 import { Button, StateMessage } from '../components/common/UI.tsx';
 import { Modal, Panel } from './components.tsx';
 import { financeGet, financeWrite } from './api.ts';
-import { formatMoney, type Filter, type OutletOption } from './model.ts';
+import { dateText, formatMoney, periodText, type Filter, type OutletOption } from './model.ts';
 
 // Cash Flow (backend/src/finance/cashFlow.ts): Saldo awal + Penerimaan −
 // Pengeluaran = Saldo akhir, per Cash on Hand / Cash on Bank / Petty Cash.
@@ -120,25 +120,40 @@ const MODE_KINDS: Record<Mode, ManualKind[]> = {
 const MODE_TITLE: Record<Mode, string> = { in: 'Penerimaan', out: 'Pengeluaran', transfer: 'Transfer antar kas' };
 const modeOf = (k: string): Mode => k === 'TRANSFER' ? 'transfer' : RECEIPT_KINDS.includes(k) ? 'in' : 'out';
 
-export function CashFlowPage({ filter, onFilter, outlets, canEdit }: { filter: Filter; onFilter: (f: Filter) => void; outlets: OutletOption[]; canEdit: boolean }) {
+export function CashFlowPage({ filter, onFilter, outlets, canEdit, refresh = 0 }: { filter: Filter; onFilter: (f: Filter) => void; outlets: OutletOption[]; canEdit: boolean; refresh?: number }) {
   const [category, setCategory] = useState('');
   // The list of transactions is long: closed until asked for (picking a kind in the report opens it).
   const [showLines, setShowLines] = useState(false);
-  const pick = (c: string) => { setCategory(c); setShowLines(true); };
-  const create = (mode: Mode) => { setFormError(''); setDraft({ ...empty, date: filter.endDate, category: MODE_KINDS[mode][0] }); };
-  const [data, setData] = useState<CashFlowData | null>(null), [error, setError] = useState(''), [loading, setLoading] = useState(false), [revision, setRevision] = useState(0);
-  const [draft, setDraft] = useState<Draft | null>(null), [busy, setBusy] = useState(false), [formError, setFormError] = useState(''), [notice, setNotice] = useState('');
+  // Picking a kind also goes to that list, which is far below the report.
+  const linesRef = useRef<HTMLDivElement>(null);
+  const [jump, setJump] = useState<object | null>(null);
+  const pick = (c: string) => { setCategory(c); setShowLines(true); setJump({}); };
+  const openDraft = (d: Draft) => { setNotice(''); setDraft(d); setUntouched(d); };
+  const create = (mode: Mode) => { setFormError(''); openDraft({ ...empty, date: filter.endDate, category: MODE_KINDS[mode][0] }); };
+  // The numbers stay on screen while other ones load, so they keep the filter they belong to.
+  const [loaded, setLoaded] = useState<{ data: CashFlowData; query: string; startDate: string; endDate: string; category: string } | null>(null), [error, setError] = useState(''), [loading, setLoading] = useState(false), [revision, setRevision] = useState(0);
+  const [draft, setDraft] = useState<Draft | null>(null), [untouched, setUntouched] = useState<Draft | null>(null), [busy, setBusy] = useState(false), [formError, setFormError] = useState(''), [notice, setNotice] = useState('');
   const [trail, setTrail] = useState<{ title: string; rows: any[] } | null>(null);
-  const [remove, setRemove] = useState<Line | null>(null), [reason, setReason] = useState('');
+  const [remove, setRemove] = useState<Line | null>(null), [reason, setReason] = useState(''), [removeError, setRemoveError] = useState('');
   const [printing, setPrinting] = useState(false);
   const query = `?startDate=${filter.startDate}&endDate=${filter.endDate}${filter.outletIds ? `&outletIds=${filter.outletIds.join(',')}` : ''}${category ? `&category=${category}` : ''}`;
   useEffect(() => {
-    let active = true; setLoading(true);
-    financeGet(`${API}${query}`).then(d => { if (active) { setData(d); setError(''); } }).catch(e => { if (active) setError(e.message); }).finally(() => { if (active) setLoading(false); });
+    let active = true; setLoading(true); setError('');
+    financeGet(`${API}${query}`).then(d => { if (active) setLoaded({ data: d, query, startDate: filter.startDate, endDate: filter.endDate, category }); }).catch(e => { if (active) setError(e.message); }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [query, revision]);
+  }, [query, revision, refresh]);
+  const data = loaded?.data ?? null;
+  const outdated = !!loaded && loaded.query !== query, stale = outdated || loading || !!error;
+  useEffect(() => {
+    if (!jump || !linesRef.current) return;
+    linesRef.current.scrollIntoView({ block: 'start' }); linesRef.current.focus({ preventScroll: true });
+    // Again once the new list is in: the panels above it can change height.
+    if (!outdated || error) setJump(null);
+  }, [jump, outdated, error]);
   const reload = () => setRevision(v => v + 1);
   const preset = (kind: 'day' | 'week' | 'month' | 'year') => { const [startDate, endDate] = periodRange(kind, filter.endDate); onFilter({ ...filter, startDate, endDate }); };
+
+  const activePreset = (['day', 'week', 'month', 'year'] as const).find(k => { const [a, b] = periodRange(k, filter.endDate); return a === filter.startDate && b === filter.endDate; });
 
   const save = async () => {
     if (!draft) return;
@@ -155,15 +170,16 @@ export function CashFlowPage({ filter, onFilter, outlets, canEdit }: { filter: F
   };
   const confirmRemove = async () => {
     if (!remove) return;
-    setBusy(true);
-    try { await financeWrite(`${API}/transactions/${remove.id.slice(2)}`, 'DELETE', { version: remove.version, reason }); setNotice('Transaksi dihapus (riwayatnya tetap tersimpan).'); setRemove(null); setReason(''); reload(); }
-    catch (e) { setNotice(e instanceof Error ? e.message : 'Gagal menghapus.'); }
+    setBusy(true); setRemoveError('');
+    try { await financeWrite(`${API}/transactions/${remove.id.slice(2)}`, 'DELETE', { version: remove.version, reason }); setNotice('Transaksi dihapus (riwayatnya tetap tersimpan).'); setRemove(null); reload(); }
+    catch (e) { setRemoveError(e instanceof Error ? e.message : 'Gagal menghapus.'); }
     finally { setBusy(false); }
   };
+  const askRemove = (l: Line) => { setReason(''); setRemoveError(''); setRemove(l); };
   const showHistory = async (line: Line) => {
     try { setTrail({ title: line.label, rows: await financeGet(`${API}/transactions/${line.id.slice(2)}/history`) }); } catch (e) { setNotice(e instanceof Error ? e.message : 'Riwayat gagal dimuat.'); }
   };
-  const edit = (l: Line) => setDraft({ ...empty, id: l.id.slice(2), version: l.version, date: l.date, category: l.category as ManualKind, account: l.account, toAccount: l.toAccount ?? 'PETTY', outletId: l.outletId ? String(l.outletId) : '',
+  const edit = (l: Line) => openDraft({ ...empty, id: l.id.slice(2), version: l.version, date: l.date, category: l.category as ManualKind, account: l.account, toAccount: l.toAccount ?? 'PETTY', outletId: l.outletId ? String(l.outletId) : '',
     itemName: l.itemName ?? '', amount: amountInput(l.amount), notes: l.notes, reference: l.reference, reason: '' });
   const exportCsv = () => {
     if (!data) return;
@@ -175,26 +191,25 @@ export function CashFlowPage({ filter, onFilter, outlets, canEdit }: { filter: F
 
   return <>
     <Panel title="Periode & jenis" action={<div className="fn-actions">
-      {(['day', 'week', 'month', 'year'] as const).map(k => <Button key={k} onClick={() => preset(k)}>{{ day: 'Harian', week: 'Mingguan', month: 'Bulanan', year: 'Tahunan' }[k]}</Button>)}
+      {(['day', 'week', 'month', 'year'] as const).map(k => <Button key={k} aria-pressed={activePreset === k} className={activePreset === k ? 'cf-preset-on' : ''} onClick={() => preset(k)}>{{ day: 'Harian', week: 'Mingguan', month: 'Bulanan', year: 'Tahunan' }[k]}</Button>)}
       <label className="fn-inline-field">Jenis<select className="hd-input" aria-label="Jenis transaksi" value={category} onChange={e => setCategory(e.target.value)}><option value="">Semua jenis</option>{Object.entries(CATEGORY_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
-      <Button onClick={reload} disabled={loading}><RefreshCw size={14} />Muat ulang</Button>
-      <Button onClick={exportCsv} disabled={!data}><Download size={14} />Export CSV</Button>
-      <Button onClick={() => setPrinting(true)} disabled={!data}><Printer size={14} />Cetak A4</Button>
+      <Button onClick={exportCsv} disabled={!data || stale}><Download size={14} />Export CSV</Button>
+      <Button onClick={() => setPrinting(true)} disabled={!data || stale}><Printer size={14} />Cetak A4</Button>
       {canEdit && <>
         <Button variant="primary" onClick={() => create('in')}><Plus size={14} />Penerimaan</Button>
         <Button variant="primary" onClick={() => create('out')}><Plus size={14} />Pengeluaran</Button>
         <Button onClick={() => create('transfer')}><Plus size={14} />Transfer antar kas</Button>
       </>}
     </div>}>
-      <p className="fn-section-note">Periode {filter.startDate} — {filter.endDate}. Harian/Mingguan/Bulanan/Tahunan memakai tanggal akhir filter. Saldo selalu untuk seluruh perusahaan; filter outlet dan jenis mempersempit daftar transaksi dan ringkasan per outlet.</p>
-      {error && <div className="fn-section-note"><StateMessage kind="error">{error}</StateMessage></div>}
+      <p className="fn-section-note">Periode {periodText(filter)}. Harian/Mingguan/Bulanan/Tahunan memakai tanggal akhir filter. Saldo selalu untuk seluruh perusahaan; filter outlet dan jenis mempersempit daftar transaksi dan ringkasan per outlet.</p>
       {notice && <p className="fn-section-note" role="status">{notice}</p>}
-      {loading && !data && <p className="fn-section-note">Memuat…</p>}
     </Panel>
 
-    <OpeningBalances canEdit={canEdit} onChanged={reload} defaultDate={filter.startDate} />
+    <OpeningBalances refresh={refresh} canEdit={canEdit} onChanged={reload} defaultDate={filter.startDate} />
 
-    {data && <>
+    <CashFlowStatus loading={loading || outdated && !error} error={error} wanted={filter} shown={loaded} onRetry={reload} />
+
+    {data && <div className={`fn-workspace cf-results${stale ? ' is-stale' : ''}`} aria-busy={loading}>
       {!data.complete && <div className="fn-notice" role="status"><span className="fn-flag fn-flag--inline" aria-hidden="true" /><span>Sebagian data sumber belum masuk; yang belum ada dihitung Rp0. Lihat Dashboard untuk rinciannya.</span></div>}
       {!data.openingSetOn && <div className="fn-notice" role="status"><span>Saldo awal belum diisi: dihitung Rp0. Isi di bagian <strong>Saldo awal</strong> di atas.</span></div>}
       <section className="fn-kpis" aria-label="Ringkasan Cash Flow">
@@ -220,19 +235,18 @@ export function CashFlowPage({ filter, onFilter, outlets, canEdit }: { filter: F
         {!data.byOutlet.length && <tr><td colSpan={4}>Tidak ada transaksi pada filter ini.</td></tr>}
       </tbody></table></div></Panel>
 
-      <Panel title={`Transaksi (${data.lines.length})`} action={<Button aria-expanded={showLines} onClick={() => setShowLines(v => !v)}>{showLines ? 'Sembunyikan' : 'Tampilkan'}</Button>}>{!showLines ? <p className="fn-section-note fn-muted">Daftar {data.lines.length} transaksi disembunyikan. Klik <strong>Tampilkan</strong>, atau klik nama jenis di Laporan Cash Flow untuk melihat transaksinya saja.</p> : <><div className="fn-table-wrap"><table className="fn-table"><thead><tr><th>Tanggal</th><th>Jenis</th><th>Uraian</th><th>Outlet</th><th>Kas</th><th className="fn-right">Masuk</th><th className="fn-right">Keluar</th><th>Sumber</th><th>Referensi</th>{canEdit && <th>Aksi</th>}</tr></thead><tbody>
-        {data.lines.slice(0, 1000).map(l => <tr key={l.id}><td>{l.date}</td><td>{CATEGORY_LABEL[l.category]}</td><td className="fn-wrap">{l.label}{l.notes && <span className="fn-formula"> · {l.notes}</span>}</td><td>{l.outletName ?? '—'}</td>
+      <div ref={linesRef} tabIndex={-1} className="cf-lines"><Panel title={`Transaksi${loaded?.category ? ` · ${CATEGORY_LABEL[loaded.category]}` : ''} (${data.lines.length})`} action={<div className="fn-actions">{category && <Button onClick={() => setCategory('')}>Tampilkan semua jenis</Button>}<Button aria-expanded={showLines} onClick={() => setShowLines(v => !v)}>{showLines ? 'Sembunyikan' : 'Tampilkan'}</Button></div>}>{!showLines ? <p className="fn-section-note fn-muted">Daftar {data.lines.length} transaksi disembunyikan. Klik <strong>Tampilkan</strong>, atau klik nama jenis di Laporan Cash Flow untuk melihat transaksinya saja.</p> : <><div className="fn-table-wrap"><table className="fn-table"><thead><tr><th>Tanggal</th><th>Jenis</th><th>Uraian</th><th>Outlet</th><th>Kas</th><th className="fn-right">Masuk</th><th className="fn-right">Keluar</th><th>Sumber</th><th>Referensi</th>{canEdit && <th>Aksi</th>}</tr></thead><tbody>
+        {data.lines.slice(0, 1000).map(l => <tr key={l.id}><td>{dateText(l.date)}</td><td>{CATEGORY_LABEL[l.category]}</td><td className="fn-wrap">{l.label}{l.notes && <span className="fn-formula"> · {l.notes}</span>}</td><td>{l.outletName ?? '—'}</td>
           <td>{CASH_ACCOUNTS[l.account]}{l.toAccount ? ` → ${CASH_ACCOUNTS[l.toAccount]}` : ''}</td>
           <td className="fn-money">{signed(l) === 'in' || l.category === 'TRANSFER' ? formatMoney(l.amount) : ''}</td><td className="fn-money">{signed(l) === 'out' || l.category === 'TRANSFER' ? formatMoney(l.amount) : ''}</td>
           <td><span className={`fn-source${l.manual ? '' : ' fn-source--hd'}`}>{l.source}</span></td><td>{l.reference}</td>
-          {canEdit && <td>{l.manual ? <div className="fn-actions"><Button variant="ghost" aria-label={`Ubah ${l.label}`} onClick={() => { setFormError(''); edit(l); }}><Pencil size={13} /></Button><Button variant="ghost" aria-label={`Hapus ${l.label}`} onClick={() => setRemove(l)}><Trash2 size={13} /></Button><Button variant="ghost" aria-label={`Riwayat ${l.label}`} onClick={() => showHistory(l)}><History size={13} /></Button></div> : <span className="fn-muted">otomatis</span>}</td>}
+          {canEdit && <td>{l.manual ? <div className="fn-actions"><Button variant="ghost" aria-label={`Ubah ${l.label}`} onClick={() => { setFormError(''); edit(l); }}><Pencil size={13} /></Button><Button variant="ghost" aria-label={`Hapus ${l.label}`} onClick={() => askRemove(l)}><Trash2 size={13} /></Button><Button variant="ghost" aria-label={`Riwayat ${l.label}`} onClick={() => showHistory(l)}><History size={13} /></Button></div> : <span className="fn-muted">otomatis</span>}</td>}
         </tr>)}
         {!data.lines.length && <tr><td colSpan={canEdit ? 10 : 9}>Tidak ada transaksi pada filter ini.</td></tr>}
-      </tbody></table></div>{data.lines.length > 1000 && <p className="fn-muted fn-section-note">Menampilkan 1000 dari {data.lines.length} transaksi; export CSV untuk semuanya.</p>}</>}</Panel>
+      </tbody></table></div>{data.lines.length > 1000 && <p className="fn-muted fn-section-note">Menampilkan 1000 dari {data.lines.length} transaksi; export CSV untuk semuanya.</p>}</>}</Panel></div>
+    </div>}
 
-    </>}
-
-    {draft && <Modal title={`${draft.id ? 'Ubah' : 'Tambah'} ${MODE_TITLE[modeOf(draft.category)].toLowerCase()}`} onClose={() => setDraft(null)}>
+    {draft && <Modal title={`${draft.id ? 'Ubah' : 'Tambah'} ${MODE_TITLE[modeOf(draft.category)].toLowerCase()}`} dirty={JSON.stringify(draft) !== JSON.stringify(untouched)} busy={busy} onClose={() => setDraft(null)}>
       <form className="fn-form" onSubmit={e => { e.preventDefault(); void save(); }}>
         <p className="fn-muted">{{ in: 'Sales Income dan Other Income tidak diinput di sini: sudah diambil otomatis. Profit Income dan Sharing Profit dicatat di sini saat uangnya benar-benar diterima.', out: 'Expense/DC dan Pembelian Warehouse tidak diinput di sini: sudah diambil otomatis dari datanya.', transfer: 'Memindahkan saldo antar kas; bukan penerimaan atau pengeluaran.' }[modeOf(draft.category)]}</p>
         <div className="fn-form-grid">
@@ -249,14 +263,15 @@ export function CashFlowPage({ filter, onFilter, outlets, canEdit }: { filter: F
         <label>Keterangan<textarea className="hd-input" value={draft.notes} onChange={e => setDraft({ ...draft, notes: e.target.value })} /></label>
         {draft.id && <label>Alasan perubahan<input className="hd-input" value={draft.reason} onChange={e => setDraft({ ...draft, reason: e.target.value })} /></label>}
         {formError && <p role="alert" className="fn-error">{formError}</p>}
-        <div className="fn-actions fn-actions--end"><Button type="button" onClick={() => setDraft(null)}>Batal</Button><Button type="submit" variant="primary" disabled={busy}>{busy ? 'Menyimpan…' : 'Simpan'}</Button></div>
+        <div className="fn-actions fn-actions--end"><Button type="button" disabled={busy} onClick={() => setDraft(null)}>Batal</Button><Button type="submit" variant="primary" disabled={busy}>{busy ? 'Menyimpan…' : 'Simpan'}</Button></div>
       </form>
     </Modal>}
 
-    {remove && <Modal title="Hapus transaksi Cash Flow?" onClose={() => setRemove(null)}>
-      <p>{remove.date} · {remove.label} · {formatMoney(remove.amount)}. Transaksi tidak dihitung lagi; riwayatnya tetap tersimpan.</p>
+    {remove && <Modal title="Hapus transaksi Cash Flow?" busy={busy} onClose={() => setRemove(null)}>
+      <p>{dateText(remove.date)} · {remove.label} · {formatMoney(remove.amount)}. Transaksi tidak dihitung lagi; riwayatnya tetap tersimpan.</p>
       <label className="fn-form">Alasan<input className="hd-input" value={reason} onChange={e => setReason(e.target.value)} /></label>
-      <div className="fn-actions fn-actions--end"><Button onClick={() => setRemove(null)}>Batal</Button><Button variant="primary" disabled={busy} onClick={() => void confirmRemove()}>Hapus</Button></div>
+      {removeError && <StateMessage kind="error">Transaksi belum terhapus. {removeError}</StateMessage>}
+      <div className="fn-actions fn-actions--end"><Button disabled={busy} onClick={() => setRemove(null)}>Batal</Button><Button variant="primary" disabled={busy} onClick={() => void confirmRemove()}>{busy ? 'Menghapus…' : 'Hapus'}</Button></div>
     </Modal>}
 
     {trail && <Modal title={`Riwayat · ${trail.title}`} onClose={() => setTrail(null)}><HistoryTable rows={trail.rows} /></Modal>}
@@ -279,7 +294,7 @@ export function CashFlowStatement({ data, onPick, onAdd }: { data: CashFlowData;
   const cells = (b: Record<CashAccount, string>, total: string) => <>{ACCOUNTS.map(a => <td key={a} className="fn-money">{formatMoney(b[a])}</td>)}<td className="fn-money">{formatMoney(total)}</td></>;
   const row = (r: Row) => <tr key={r.category}><td className="fn-wrap">{onPick ? <button type="button" className="fn-link" onClick={() => onPick(r.category)}>{r.label}</button> : r.label}{AUTO_NOTE[r.category] && <span className="fn-formula"> · {AUTO_NOTE[r.category]}</span>}</td>{cells(r.byAccount, r.total)}</tr>;
   return <div className="fn-table-wrap"><table className="fn-table cf-statement"><thead><tr><th>Uraian</th>{ACCOUNTS.map(a => <th key={a} className="fn-right">{CASH_ACCOUNTS[a]}</th>)}<th className="fn-right">Total</th></tr></thead><tbody>
-    <tr className="fn-total-row"><th scope="row">A. Saldo awal{data.openingSetOn ? <span className="fn-formula"> · diisi per {data.openingSetOn}</span> : <span className="fn-formula"> · belum diisi</span>}</th>{cells(data.opening, data.opening.total)}</tr>
+    <tr className="fn-total-row"><th scope="row">A. Saldo awal{data.openingSetOn ? <span className="fn-formula"> · diisi per {dateText(data.openingSetOn)}</span> : <span className="fn-formula"> · belum diisi</span>}</th>{cells(data.opening, data.opening.total)}</tr>
     {head('B. Penerimaan', 'in')}
     {data.receipts.map(row)}
     <tr className="fn-total-row"><th scope="row">Total penerimaan</th>{cells(data.totalReceipts.byAccount, data.totalReceipts.total)}</tr>
@@ -291,36 +306,121 @@ export function CashFlowStatement({ data, onPick, onAdd }: { data: CashFlowData;
   </tbody></table></div>;
 }
 
-function OpeningBalances({ canEdit, onChanged, defaultDate }: { canEdit: boolean; onChanged: () => void; defaultDate: string }) {
-  const [rows, setRows] = useState<{ date: string; CASH: string; BANK: string; PETTY: string; notes: string }[]>([]);
-  const [form, setForm] = useState({ date: defaultDate, CASH: '', BANK: '', PETTY: '', notes: '' }), [error, setError] = useState(''), [busy, setBusy] = useState(false), [revision, setRevision] = useState(0);
-  useEffect(() => { financeGet(`${API}/openings`).then(setRows).catch(e => setError(e.message)); }, [revision]);
-  const save = async () => {
-    const values = ACCOUNTS.map(a => [a, form[a].trim() ? parseAmount(form[a]) : '0'] as const);
-    const bad = values.find(([, v]) => v === null);
-    if (bad) { setError(`${CASH_ACCOUNTS[bad[0]]} tidak valid. Contoh: 2500000, 2.500.000 atau 2500000,50.`); return; }
+// Which period the numbers below belong to: always said, and said loudly when
+// they are not (yet) the ones of the filter.
+export function CashFlowStatus({ loading, error, wanted, shown, onRetry }: { loading: boolean; error: string; wanted: { startDate: string; endDate: string }; shown: { startDate: string; endDate: string } | null; onRetry?: () => void }) {
+  const range = periodText;
+  const other = shown && range(shown) !== range(wanted);
+  if (error) return <div className="fn-api-state"><StateMessage kind="error">Cash Flow {range(wanted)} gagal dimuat. {error} {!shown ? 'Belum ada angka yang bisa ditampilkan.' : other ? <strong>Angka di bawah masih periode {range(shown)}.</strong> : 'Angka di bawah adalah hasil muat sebelumnya, belum diperbarui.'}</StateMessage><Button onClick={onRetry}><RefreshCw size={14} />Coba lagi</Button></div>;
+  return <p className="cf-status" role="status">{loading ? <><RefreshCw size={13} className="cf-spin" aria-hidden="true" /><span>Memuat {range(wanted)}…{other && <> Angka di bawah masih periode {range(shown)}.</>}</span></> : shown && <span>Angka seluruh perusahaan, {range(shown)}</span>}</p>;
+}
+
+export type Opening = { date: string; CASH: string; BANK: string; PETTY: string; notes: string };
+type OpeningForm = Opening;
+// The opening that a period starting on `start` uses: the last one on or before it.
+export const openingFor = (rows: Opening[], start: string) => rows.filter(r => r.date <= start).sort((a, b) => b.date.localeCompare(a.date))[0] ?? null;
+// The form for a date: the stored values when that date already has them, never blanks over them.
+export function openingForm(rows: Opening[], date: string): OpeningForm {
+  const row = rows.find(r => r.date === date);
+  return row ? { date, CASH: amountInput(row.CASH), BANK: amountInput(row.BANK), PETTY: amountInput(row.PETTY), notes: row.notes ?? '' } : { date, CASH: '', BANK: '', PETTY: '', notes: '' };
+}
+// Every kind of cash must be filled in: a blank one is an error, not Rp0.
+export function openingValues(form: OpeningForm): { values: Record<CashAccount, string> } | { error: string } {
+  const values = {} as Record<CashAccount, string>;
+  for (const a of ACCOUNTS) {
+    if (!form[a].trim()) return { error: `${CASH_ACCOUNTS[a]} belum diisi. Isi 0 kalau memang kosong.` };
+    const v = parseAmount(form[a]);
+    if (v === null) return { error: `${CASH_ACCOUNTS[a]} tidak valid. Contoh: 2500000, 2.500.000 atau 2500000,50.` };
+    values[a] = v;
+  }
+  return { values };
+}
+const sameOpening = (row: Opening, values: Record<CashAccount, string>, notes: string) => ACCOUNTS.every(a => amountInput(row[a]) === amountInput(values[a])) && (row.notes ?? '') === notes.trim();
+
+function OpeningBalances({ canEdit, onChanged, defaultDate, refresh = 0 }: { refresh?: number; canEdit: boolean; onChanged: () => void; defaultDate: string }) {
+  const [rows, setRows] = useState<Opening[] | null>(null), [loadError, setLoadError] = useState(''), [revision, setRevision] = useState(0);
+  const [form, setForm] = useState<OpeningForm>(() => openingForm([], defaultDate)), [dirty, setDirty] = useState(false);
+  // null: closed when this period has an opening, open when it still needs one.
+  const [choice, setChoice] = useState<boolean | null>(null);
+  const [error, setError] = useState(''), [done, setDone] = useState(''), [busy, setBusy] = useState(false);
+  const [replace, setReplace] = useState<{ before: Opening; values: Record<CashAccount, string> } | null>(null);
+  const formRef = useRef<HTMLFormElement>(null), focusForm = useRef(false);
+  useEffect(() => { let active = true; setLoadError(''); financeGet(`${API}/openings`).then(d => { if (active) setRows(d); }).catch(e => { if (active) setLoadError(e.message); }); return () => { active = false; }; }, [revision, refresh]);
+  const applied = rows ? openingFor(rows, defaultDate) : null;
+  const open = choice ?? (canEdit && !!rows && !applied);
+  // Untouched and not opened by hand: the form follows the period.
+  useEffect(() => { if (rows && !dirty && choice === null) setForm(openingForm(rows, applied?.date ?? defaultDate)); }, [rows, defaultDate, choice]);
+  useEffect(() => { if (open && focusForm.current) { focusForm.current = false; formRef.current?.querySelector<HTMLInputElement>('input[inputmode]')?.focus(); } });
+  const editing = rows?.find(r => r.date === form.date);
+  const type = (change: Partial<OpeningForm>) => { setForm({ ...form, ...change }); setDirty(true); setError(''); setDone(''); };
+  const pickDate = (date: string) => {
+    setError(''); setDone('');
+    // Typed amounts are kept; the confirmation then shows what they replace.
+    if (dirty) setForm({ ...form, date, notes: form.notes || (rows?.find(r => r.date === date)?.notes ?? '') });
+    else setForm(openingForm(rows ?? [], date));
+  };
+  const startEdit = (date: string) => { setForm(openingForm(rows ?? [], date)); setDirty(false); setError(''); setDone(''); focusForm.current = true; setChoice(true); };
+  const toggle = () => { if (open) { setChoice(false); return; } setDone(''); if (!canEdit || dirty) setChoice(true); else startEdit(applied?.date ?? defaultDate); };
+  const cancel = () => { setForm(openingForm(rows ?? [], applied?.date ?? defaultDate)); setDirty(false); setError(''); setChoice(applied ? null : false); };
+  const write = async (values: Record<CashAccount, string>) => {
+    await financeWrite(`${API}/openings/${form.date}`, 'PUT', { ...values, notes: form.notes });
+    setDone(`Saldo awal ${dateText(form.date)} disimpan.`); setReplace(null); setDirty(false); setChoice(null); setRevision(v => v + 1); onChanged();
+  };
+  const run = async (work: () => Promise<void>) => {
     setBusy(true); setError('');
-    try { await financeWrite(`${API}/openings/${form.date}`, 'PUT', { ...Object.fromEntries(values), notes: form.notes }); setRevision(v => v + 1); onChanged(); }
-    catch (e) { setError(e instanceof Error ? e.message : 'Gagal menyimpan.'); }
-    finally { setBusy(false); }
+    try { await work(); } catch (e) { setError(e instanceof Error ? e.message : 'Gagal menyimpan.'); } finally { setBusy(false); }
+  };
+  const save = () => {
+    const checked = openingValues(form);
+    if ('error' in checked) { setError(checked.error); return; }
+    void run(async () => {
+      // Read again first: someone else may have filled this date in meanwhile.
+      const latest: Opening[] = await financeGet(`${API}/openings`); setRows(latest);
+      const before = latest.find(r => r.date === form.date);
+      if (!before) return write(checked.values);
+      if (sameOpening(before, checked.values, form.notes)) { setDirty(false); setChoice(null); setDone('Tidak ada yang berubah.'); return; }
+      setReplace({ before, values: checked.values });
+    });
   };
   const drop = async (date: string) => {
-    if (!window.confirm(`Hapus saldo awal ${date}?`)) return;
-    try { await financeWrite(`${API}/openings/${date}`, 'DELETE'); setRevision(v => v + 1); onChanged(); } catch (e) { setError(e instanceof Error ? e.message : 'Gagal menghapus.'); }
+    if (!window.confirm(`Hapus saldo awal ${dateText(date)}?`)) return;
+    setError(''); setDone('');
+    try { await financeWrite(`${API}/openings/${date}`, 'DELETE'); if (form.date === date) { setForm(openingForm([], date)); setDirty(false); } setDone(`Saldo awal ${dateText(date)} dihapus.`); setRevision(v => v + 1); onChanged(); } catch (e) { setError(e instanceof Error ? e.message : 'Gagal menghapus.'); }
   };
-  return <Panel title="Saldo awal">
-    <p className="fn-section-note">Saldo kas pada awal sebuah tanggal. Saldo awal periode mana pun = saldo awal terakhir sebelum/pada tanggal mulai, ditambah arus kas sejak tanggal itu. Saldo awal pada periode yang sudah ditutup tidak dapat diubah atau dihapus.</p>
-    {canEdit && <form className="fn-account-form" onSubmit={e => { e.preventDefault(); void save(); }}>
-      <label>Per tanggal<input className="hd-input" type="date" required value={form.date} onChange={e => setForm({ ...form, date: e.target.value })} /></label>
-      {ACCOUNTS.map(a => <label key={a}>{CASH_ACCOUNTS[a]}<input className="hd-input" inputMode="decimal" value={form[a]} placeholder="0" onChange={e => setForm({ ...form, [a]: e.target.value })} /></label>)}
-      <div className="fn-actions fn-actions--end"><Button type="submit" variant="primary" disabled={busy}>Simpan saldo awal</Button></div>
-    </form>}
-    {error && <p role="alert" className="fn-section-note fn-error">{error}</p>}
-    <div className="fn-table-wrap"><table className="fn-table"><thead><tr><th>Per tanggal</th>{ACCOUNTS.map(a => <th key={a} className="fn-right">{CASH_ACCOUNTS[a]}</th>)}<th>Keterangan</th>{canEdit && <th>Aksi</th>}</tr></thead><tbody>
-      {rows.map(r => <tr key={r.date}><th scope="row">{r.date}</th>{ACCOUNTS.map(a => <td key={a} className="fn-money">{formatMoney(r[a])}</td>)}<td>{r.notes}</td>{canEdit && <td><div className="fn-actions"><Button variant="ghost" aria-label={`Ubah saldo awal ${r.date}`} onClick={() => setForm({ date: r.date, CASH: amountInput(r.CASH), BANK: amountInput(r.BANK), PETTY: amountInput(r.PETTY), notes: r.notes })}><Pencil size={13} /></Button><Button variant="ghost" aria-label={`Hapus saldo awal ${r.date}`} onClick={() => void drop(r.date)}><Trash2 size={13} /></Button></div></td>}</tr>)}
-      {!rows.length && <tr><td colSpan={canEdit ? 6 : 5}>Belum ada saldo awal.</td></tr>}
-    </tbody></table></div>
-  </Panel>;
+  return <section className="hd-surface fn-panel" aria-labelledby="cf-opening-title">
+    <div className={`cf-opening-bar${open ? ' is-open' : ''}`}>
+      <h2 id="cf-opening-title">Saldo awal{applied && <span className="fn-formula"> per {dateText(applied.date)}</span>}</h2>
+      {applied ? <dl>{ACCOUNTS.map(a => <div key={a}><dt>{CASH_ACCOUNTS[a]}</dt><dd>{formatMoney(applied[a])}</dd></div>)}</dl>
+        : <p className="fn-muted">{rows ? `Belum ada saldo awal untuk periode yang mulai ${dateText(defaultDate)}.` : loadError ? '' : 'Memuat…'}</p>}
+      {rows && <Button aria-expanded={open} aria-controls="cf-opening-body" onClick={toggle}>{open ? 'Tutup' : !canEdit ? 'Lihat semua' : applied ? <><Pencil size={13} />Ubah</> : 'Isi saldo awal'}</Button>}
+    </div>
+    {loadError && <div className="fn-section-note cf-opening-error"><StateMessage kind="error">Saldo awal gagal dimuat. {loadError}</StateMessage><Button onClick={() => setRevision(v => v + 1)}>Coba lagi</Button></div>}
+    {done && <p className="fn-section-note" role="status">{done}</p>}
+    {error && !replace && <div className="fn-section-note"><StateMessage kind="error">{error}</StateMessage></div>}
+    {open && rows && <div id="cf-opening-body">
+      <p className="fn-section-note">Saldo kas pada awal sebuah tanggal. Saldo awal periode mana pun = saldo awal terakhir sebelum/pada tanggal mulai, ditambah arus kas sejak tanggal itu. Saldo awal pada periode yang sudah ditutup tidak dapat diubah atau dihapus.</p>
+      {canEdit && <form ref={formRef} className="fn-account-form cf-opening-form" aria-describedby="cf-opening-mode" noValidate onSubmit={e => { e.preventDefault(); if (!form.date) { setError('Tanggal saldo awal belum diisi.'); return; } save(); }}>
+        <p id="cf-opening-mode" className="cf-opening-mode">{editing ? <><strong>Mengubah saldo awal {dateText(form.date)}.</strong> {dirty ? 'Nilai lama ditampilkan sebelum diganti.' : 'Kolom berisi nilai yang tersimpan.'}</> : <><strong>Saldo awal baru.</strong> Isi ketiga kas; isi 0 kalau memang kosong.</>}</p>
+        <label>Per tanggal<input className="hd-input" type="date" required value={form.date} onChange={e => pickDate(e.target.value)} /></label>
+        {ACCOUNTS.map(a => <label key={a}>{CASH_ACCOUNTS[a]} (Rp)<input className="hd-input" inputMode="decimal" required value={form[a]} onChange={e => type({ [a]: e.target.value })} /></label>)}
+        <label className="cf-opening-notes">Keterangan (opsional)<input className="hd-input" maxLength={500} value={form.notes} onChange={e => type({ notes: e.target.value })} /></label>
+        <div className="fn-actions fn-actions--end">{(dirty || applied) && <Button onClick={cancel}>Batal</Button>}<Button type="submit" variant="primary" disabled={busy}>{busy ? 'Menyimpan…' : 'Simpan saldo awal'}</Button></div>
+      </form>}
+      <div className="fn-table-wrap"><table className="fn-table"><thead><tr><th>Per tanggal</th>{ACCOUNTS.map(a => <th key={a} className="fn-right">{CASH_ACCOUNTS[a]}</th>)}<th>Keterangan</th>{canEdit && <th>Aksi</th>}</tr></thead><tbody>
+        {rows.map(r => <tr key={r.date}><th scope="row">{dateText(r.date)}</th>{ACCOUNTS.map(a => <td key={a} className="fn-money">{formatMoney(r[a])}</td>)}<td>{r.notes}</td>{canEdit && <td><div className="fn-actions"><Button variant="ghost" aria-label={`Ubah saldo awal ${dateText(r.date)}`} onClick={() => startEdit(r.date)}><Pencil size={13} /></Button><Button variant="ghost" aria-label={`Hapus saldo awal ${dateText(r.date)}`} onClick={() => void drop(r.date)}><Trash2 size={13} /></Button></div></td>}</tr>)}
+        {!rows.length && <tr><td colSpan={canEdit ? 6 : 5}>Belum ada saldo awal.</td></tr>}
+      </tbody></table></div>
+    </div>}
+    {replace && <Modal title={`Ganti saldo awal ${dateText(form.date)}?`} busy={busy} onClose={() => { setReplace(null); setError(''); }}>
+      <p>Tanggal ini sudah punya saldo awal. Mengganti nilainya mengubah saldo semua periode sejak tanggal ini.</p>
+      <div className="fn-table-wrap"><table className="fn-table"><thead><tr><th>Kas</th><th className="fn-right">Tersimpan</th><th className="fn-right">Menjadi</th></tr></thead><tbody>
+        {ACCOUNTS.map(a => { const changed = amountInput(replace.before[a]) !== amountInput(replace.values[a]); return <tr key={a}><th scope="row">{CASH_ACCOUNTS[a]}</th><td className="fn-money">{formatMoney(replace.before[a])}</td><td className="fn-money">{changed ? formatMoney(replace.values[a]) : <span className="fn-formula">tetap</span>}</td></tr>; })}
+        {(replace.before.notes ?? '') !== form.notes.trim() && <tr><th scope="row">Keterangan</th><td className="fn-wrap">{replace.before.notes || '—'}</td><td className="fn-wrap">{form.notes.trim() || '—'}</td></tr>}
+      </tbody></table></div>
+      {error && <StateMessage kind="error">Saldo awal belum diganti. {error}</StateMessage>}
+      <div className="fn-actions fn-actions--end"><Button disabled={busy} onClick={() => { setReplace(null); setError(''); }}>Batal</Button><Button variant="primary" disabled={busy} onClick={() => void run(() => write(replace.values))}>{busy ? 'Menyimpan…' : 'Ganti saldo awal'}</Button></div>
+    </Modal>}
+  </section>;
 }
 
 // Sales Income detail: what the HD Outlet reports say came in, and what did not come in as money.
@@ -346,9 +446,9 @@ function VendorInfoPanel({ info }: { info: VendorInfo | null }) {
   if (!info.tempo.count && !info.unknownMethod.count) return null;
   return <Panel title="Pembelian Warehouse · belum dihitung">
     {info.tempo.count > 0 && <>
-      <p className="fn-section-note">{info.tempo.count} pembelian Tempo ({formatMoney(info.tempo.amount)}) tidak dihitung: data Warehouse belum mencatat tanggal dan kas pembayarannya. Catat pelunasannya sebagai transaksi manual bila perlu — belum ada jenis khusus untuk itu.</p>
+      <p className="fn-section-note">{info.tempo.count} pembelian Tempo ({formatMoney(info.tempo.amount)}) tidak dihitung: data Warehouse belum mencatat tanggal dan kas pembayarannya. Pelunasannya belum bisa dicatat di Cash Flow karena jenis transaksinya belum tersedia, jadi saldo akhir belum dikurangi pembayaran ini.</p>
       <div className="fn-table-wrap"><table className="fn-table"><thead><tr><th>Tanggal beli</th><th>Kode</th><th>Vendor</th><th className="fn-right">Nominal</th></tr></thead><tbody>
-        {info.tempo.items.map(t => <tr key={t.code}><td>{t.date}</td><td>{t.code}</td><td>{t.vendor}</td><td className="fn-money">{formatMoney(t.amount)}</td></tr>)}
+        {info.tempo.items.map(t => <tr key={t.code}><td>{dateText(t.date)}</td><td>{t.code}</td><td>{t.vendor}</td><td className="fn-money">{formatMoney(t.amount)}</td></tr>)}
       </tbody></table></div>
     </>}
     {info.unknownMethod.count > 0 && <p className="fn-section-note">{info.unknownMethod.count} pembelian dengan metode bayar lain ({formatMoney(info.unknownMethod.amount)}) tidak dihitung.</p>}
@@ -366,14 +466,14 @@ function ReferencePanel({ reference, canEdit, onChanged, defaultDate }: { refere
     catch (e) { setError(e instanceof Error ? e.message : 'Gagal menyimpan.'); } finally { setBusy(false); }
   };
   const drop = async (from: string) => {
-    if (!window.confirm(`Hapus persen yang berlaku mulai ${from}?`)) return;
+    if (!window.confirm(`Hapus persen yang berlaku mulai ${dateText(from)}?`)) return;
     try { await financeWrite(`${API}/sharing-rates/${from}`, 'DELETE'); onChanged(); } catch (e) { setError(e instanceof Error ? e.message : 'Gagal menghapus.'); }
   };
   return <Panel title="Angka acuan · Profit Income & Sharing Profit">
     <p className="fn-section-note">Angka ini hasil perhitungan, bukan uang yang sudah diterima, dan tidak masuk saldo. Saat uangnya diterima, catat lewat <strong>Transaksi manual</strong> (jenis Profit Income / Sharing Profit diterima).</p>
     <div className="fn-table-wrap"><table className="fn-table"><thead><tr><th>Uraian</th><th className="fn-right">Acuan</th><th className="fn-right">Sudah dicatat diterima</th></tr></thead><tbody>
       <tr><th scope="row">Profit Income<span className="fn-formula"> · penjualan Warehouse ke outlet − HPP</span></th><td className="fn-money">{formatMoney(reference.profitIncome)}</td><td className="fn-money">{formatMoney(reference.profitIncomeReceived)}</td></tr>
-      {reference.sharing.map(s => <tr key={s.start}><th scope="row">Sharing Profit {s.start} — {s.end}<span className="fn-formula"> · EBITDA {formatMoney(s.ebitda)} × {s.sharing1}% + EBIT {formatMoney(s.ebit)} × {s.sharing2}%</span></th><td className="fn-money">{formatMoney(s.total)}</td><td /></tr>)}
+      {reference.sharing.map(s => <tr key={s.start}><th scope="row">Sharing Profit {periodText({ startDate: s.start, endDate: s.end })}<span className="fn-formula"> · EBITDA {formatMoney(s.ebitda)} × {s.sharing1}% + EBIT {formatMoney(s.ebit)} × {s.sharing2}%</span></th><td className="fn-money">{formatMoney(s.total)}</td><td /></tr>)}
       <tr className="fn-total-row"><th scope="row">Sharing Profit</th><td className="fn-money">{formatMoney(reference.sharingTotal)}</td><td className="fn-money">{formatMoney(reference.sharingReceived)}</td></tr>
     </tbody></table></div>
     <h3 className="fn-section-note">Persen Sharing Profit per tanggal berlaku</h3>
@@ -386,7 +486,7 @@ function ReferencePanel({ reference, canEdit, onChanged, defaultDate }: { refere
     </form>}
     {error && <p role="alert" className="fn-section-note fn-error">{error}</p>}
     <div className="fn-table-wrap"><table className="fn-table"><thead><tr><th>Berlaku mulai</th><th className="fn-right">SP1 (EBITDA)</th><th className="fn-right">SP2 (EBIT)</th>{canEdit && <th>Aksi</th>}</tr></thead><tbody>
-      {reference.rates.map(r => <tr key={r.from}><th scope="row">{r.from}</th><td className="fn-money">{r.sharing1}%</td><td className="fn-money">{r.sharing2}%</td>{canEdit && <td><Button variant="ghost" aria-label={`Hapus persen ${r.from}`} onClick={() => void drop(r.from)}><Trash2 size={13} /></Button></td>}</tr>)}
+      {reference.rates.map(r => <tr key={r.from}><th scope="row">{dateText(r.from)}</th><td className="fn-money">{r.sharing1}%</td><td className="fn-money">{r.sharing2}%</td>{canEdit && <td><Button variant="ghost" aria-label={`Hapus persen ${dateText(r.from)}`} onClick={() => void drop(r.from)}><Trash2 size={13} /></Button></td>}</tr>)}
       {!reference.rates.length && <tr><td colSpan={canEdit ? 4 : 3}>Belum ada; dipakai 30% / 30%.</td></tr>}
     </tbody></table></div>
   </Panel>;

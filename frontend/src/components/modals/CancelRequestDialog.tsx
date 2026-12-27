@@ -60,7 +60,7 @@ export function CancelRequestDialog({ request, onClose, onCancelled }: {
                 </li>
               ))}
             </ul>
-            <p className="mt-1.5 text-[10px] text-[#64748B]">Barang yang ditolak tidak mengubah stok.</p>
+            <p className="mt-1.5 text-[11px] text-[#64748B]">Barang yang ditolak tidak mengubah stok.</p>
           </div>
         )}
 
@@ -70,7 +70,7 @@ export function CancelRequestDialog({ request, onClose, onCancelled }: {
         <textarea id="cancel-request-reason" value={reason} onChange={(event) => setReason(event.target.value.slice(0, CANCEL_REASON_MAX))}
           rows={3} maxLength={CANCEL_REASON_MAX} disabled={busy} placeholder="Misalnya: outlet tidak jadi memakai barang ini"
           className="mt-1 w-full resize-none rounded-lg border border-[#E2E8F0] px-2.5 py-2 text-xs text-[#1E293B] outline-none focus:border-[#F0002B] disabled:bg-[#F8FAFC]" />
-        <p className="mt-0.5 text-right text-[10px] tabular-nums text-[#94A3B8]">{reason.length}/{CANCEL_REASON_MAX}</p>
+        <p className="mt-0.5 text-right text-[11px] tabular-nums text-[#64748B]">{reason.length}/{CANCEL_REASON_MAX}</p>
 
         {error && (
           <p role="alert" className="mt-2 flex items-start gap-1.5 rounded-lg border border-[#FECDD3] bg-[#FFF1F2] p-2 text-[11px] text-[#BE123C]">

@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Activity, ArrowLeft, ArrowRight, Boxes, CircleAlert, ImagePlus, Package, Pencil, Plus, RotateCcw, Save, ShieldCheck, ShoppingCart, Store, Trash2, Users, X } from 'lucide-react';
+import { Activity, ArrowLeft, ArrowRight, Boxes, ChevronDown, ChevronRight, CircleAlert, ImagePlus, Package, Pencil, Plus, RotateCcw, Save, ShoppingCart, Store, Trash2, Users, X } from 'lucide-react';
 import type { Outlet, User } from '../../types.ts';
-import { KpiCard, StateMessage } from '../common/UI.tsx';
+import { Button, KpiCard, StateMessage, useEscape } from '../common/UI.tsx';
 import { formatDateIndo, formatRupiah } from '../../lib/format.ts';
 import { StatusBadge } from '../common/StatusBadge.tsx';
 import { useBranding, type BrandingConfig, type SystemConfig } from '../common/BrandingContext.tsx';
@@ -73,7 +73,8 @@ export const AdminWorkspace: React.FC<AdminWorkspaceProps> = ({ currentUser, act
 
     const run = async () => {
       setMonitoring(null);
-      if (activeTab === 'dashboard') {
+      // A monitoring page also carries the 'dashboard' tab, so it is checked by path here.
+      if (activeTab === 'dashboard' && !monitorType) {
         const result = await load('/api/admin/overview');
         if (result && !cancelled) setOverview(result);
       } else if (activeTab === 'activity') {
@@ -116,16 +117,16 @@ export const AdminWorkspace: React.FC<AdminWorkspaceProps> = ({ currentUser, act
 
   return (
     <div className="hd-admin-workspace space-y-4">
-      <header className="flex flex-wrap items-start justify-between gap-3">
+      <header className={monitorType || activeTab === 'dashboard' ? 'flex flex-wrap items-start justify-between gap-3' : 'sr-only'}>
         <div className="min-w-0">
           {monitorType && <button type="button" onClick={() => onNavigate('dashboard')} className="mb-1 inline-flex items-center gap-1 text-xs font-semibold text-[#64748B] hover:text-[#1E293B]"><ArrowLeft size={14} /> Kembali ke Overview</button>}
-          <h1>{title}</h1>
-          <p className="mt-1 text-xs text-[#64748B]">Pemantauan HD Hub Management berbasis data aktual.</p>
+          {/* The top bar says "Overview" on a monitoring page, so the page names itself there. */}
+          <h1 className={monitorType ? 'text-base font-bold text-[#1E293B]' : 'sr-only'}>{title}</h1>
+          {(activeTab === 'dashboard' || monitorType) && <p className="text-xs text-[#64748B]">Pemantauan HD Hub Management berbasis data aktual.</p>}
         </div>
-        <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-[11px] font-medium text-[#64748B]"><ShieldCheck size={14} /> Akses Admin</span>
       </header>
 
-      {error && <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">{error}</div>}
+      {error && <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800"><span>{error}</span><Button onClick={() => setRefreshToken((value) => value + 1)}><RotateCcw size={14} />Coba lagi</Button></div>}
       {loading && <StateMessage kind="loading">Memuat data...</StateMessage>}
 
       {!loading && !error && activeTab === 'dashboard' && !monitorType && (
@@ -184,7 +185,7 @@ export const AdminWorkspace: React.FC<AdminWorkspaceProps> = ({ currentUser, act
 };
 
 function MonitorLink({ icon, title, description, onClick }: { icon: React.ReactNode; title: string; description: string; onClick: () => void }) {
-  return <button type="button" onClick={onClick} className="hd-surface flex min-w-0 items-center gap-3 p-3 text-left transition-colors hover:border-[#CBD5E1]"><span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-[#F8FAFC] text-[#64748B]">{icon}</span><span className="min-w-0 flex-1"><strong className="block truncate text-xs text-[#1E293B]">{title}</strong><small className="mt-0.5 block truncate text-[11px] text-[#64748B]">{description}</small></span><ArrowRight size={15} className="shrink-0 text-[#94A3B8]" /></button>;
+  return <button type="button" onClick={onClick} className="hd-surface flex min-w-0 items-center gap-3 p-3 text-left transition-colors hover:border-[#CBD5E1]"><span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-[#F8FAFC] text-[#64748B]">{icon}</span><span className="min-w-0 flex-1"><strong className="block truncate text-xs text-[#1E293B]">{title}</strong><small className="mt-0.5 block truncate text-[11px] text-[#64748B]">{description}</small></span><ArrowRight size={15} className="shrink-0 text-[#64748B]" /></button>;
 }
 
 type HeldOutlet = { id: number; name: string; isActive: boolean; isDefault: boolean };
@@ -210,7 +211,7 @@ function UserManagementPanel({ users, outlets, headers, currentUserId, onRefresh
   const [deletingBusy, setDeletingBusy] = useState(false);
   const [deleteError, setDeleteError] = useState('');
   const [saving, setSaving] = useState(false);
-  const [feedback, setFeedback] = useState('');
+  const [feedback, setFeedback] = useState<Feedback>(null);
   const [form, setForm] = useState<UserForm>(emptyUserForm);
 
   const heldOf = (user: ManagedUser) => user.outlets ?? [];
@@ -234,7 +235,7 @@ function UserManagementPanel({ users, outlets, headers, currentUserId, onRefresh
   const saveUser = async (event: React.FormEvent) => {
     event.preventDefault();
     setSaving(true);
-    setFeedback('');
+    setFeedback(null);
     try {
       const isNew = editing === 'new';
       const url = isNew ? '/api/admin/users' : `/api/admin/users/${(editing as ManagedUser).id}`;
@@ -244,23 +245,23 @@ function UserManagementPanel({ users, outlets, headers, currentUserId, onRefresh
       const response = await fetch(url, { method: isNew ? 'POST' : 'PATCH', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'Gagal menyimpan akun.');
-      setFeedback(isNew ? 'Akun baru berhasil ditambahkan.' : `Perubahan untuk ${form.name} berhasil disimpan.`);
+      setFeedback({ text: isNew ? 'Akun baru berhasil ditambahkan.' : `Perubahan untuk ${form.name} berhasil disimpan.` });
       setEditing(null);
       onRefresh();
     } catch (reason) {
-      setFeedback(reason instanceof Error ? reason.message : 'Gagal menyimpan akun.');
+      setFeedback({ error: true, text: reason instanceof Error ? reason.message : 'Gagal menyimpan akun.' });
     } finally { setSaving(false); }
   };
 
   const deleteUser = async (user: ManagedUser) => {
-    setFeedback('');
+    setFeedback(null);
     setDeleteError('');
     setDeletingBusy(true);
     try {
       const response = await fetch(`/api/admin/users/${user.id}`, { method: 'DELETE', headers });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'Gagal menghapus akun.');
-      setFeedback(result.mode === 'deactivated' ? `Akun ${user.name} dinonaktifkan karena memiliki riwayat atau relasi data.` : `Akun ${user.name} berhasil dihapus.`);
+      setFeedback({ text: result.mode === 'deactivated' ? `Akun ${user.name} dinonaktifkan karena memiliki riwayat atau relasi data.` : `Akun ${user.name} berhasil dihapus.` });
       setDeleting(null);
       onRefresh();
     } catch (reason) {
@@ -268,25 +269,35 @@ function UserManagementPanel({ users, outlets, headers, currentUserId, onRefresh
     } finally { setDeletingBusy(false); }
   };
 
+  useEscape(Boolean(deleting) && !deletingBusy, () => setDeleting(null));
+
   return <div className="space-y-3">
     <section className="hd-surface overflow-hidden">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] px-3 py-2.5 sm:px-4"><div><h2>User Management</h2><p className="mt-0.5 text-[11px] text-[#64748B]">{users.length} akun · perubahan disimpan secara eksplisit.</p></div><button type="button" onClick={openNew} className="hd-button hd-button--primary"><Plus size={15} />Tambah Akun</button></div>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] px-3 py-2.5 sm:px-4"><div><h2 className="sr-only">User Management</h2><p className="text-[11px] text-[#64748B]">{users.length} akun · perubahan disimpan secara eksplisit.</p></div><button type="button" onClick={openNew} className="hd-button hd-button--primary"><Plus size={15} />Tambah Akun</button></div>
       <div className="grid gap-2 border-b border-[#E2E8F0] bg-white p-3 sm:grid-cols-2 xl:grid-cols-4">
-        <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Cari nama, username, email" className="hd-input" />
-        <select value={roleFilter} onChange={(event) => setRoleFilter(event.target.value)} className="hd-input"><option value="all">Semua Role</option><RoleOptions /></select>
-        <select value={outletFilter} onChange={(event) => setOutletFilter(event.target.value)} className="hd-input"><option value="all">Semua Outlet</option><option value="unassigned">Belum ditempatkan</option><OutletOptions outlets={outlets} /></select>
-        <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} className="hd-input"><option value="active">Akun Aktif</option><option value="inactive">Akun Nonaktif</option><option value="all">Semua Status</option></select>
+        <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Cari nama, username, email" aria-label="Cari pengguna" className="hd-input" />
+        <select aria-label="Filter role" value={roleFilter} onChange={(event) => setRoleFilter(event.target.value)} className="hd-input"><option value="all">Semua Role</option><RoleOptions /></select>
+        <select aria-label="Filter outlet" value={outletFilter} onChange={(event) => setOutletFilter(event.target.value)} className="hd-input"><option value="all">Semua Outlet</option><option value="unassigned">Belum ditempatkan</option><OutletOptions outlets={outlets} /></select>
+        <select aria-label="Filter status akun" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} className="hd-input"><option value="active">Akun Aktif</option><option value="inactive">Akun Nonaktif</option><option value="all">Semua Status</option></select>
       </div>
-      {feedback && <p role="status" className="border-b border-[#E2E8F0] px-3 py-2 text-xs text-[#475569] sm:px-4">{feedback}</p>}
-      {filtered.length ? <div className="overflow-x-auto"><table className="w-full min-w-[1100px] text-left"><thead><tr>{['Nama', 'Username', 'Email', 'Role', 'Outlet', 'Status', 'Aksi'].map((column) => <th key={column} className="px-3">{column}</th>)}</tr></thead><tbody>{filtered.map((user) => <tr key={user.id}><td className="px-3 font-medium">{user.name}</td><td className="px-3">{user.username}</td><td className="px-3">{user.email}</td><td className="px-3">{user.role}</td><td className="px-3" title={heldOf(user).map((outlet) => `${outlet.name}${outlet.isDefault ? ' (default)' : ''}${outlet.isActive ? '' : ' (nonaktif)'}`).join('\n') || undefined}>{outletSummary(heldOf(user))}</td><td className="px-3"><span className={`hd-badge ${user.isActive ? '' : 'hd-badge--danger'}`}>{user.isActive ? 'Aktif' : 'Nonaktif'}</span></td><td className="px-3"><div className="flex gap-1"><button type="button" onClick={() => openEdit(user)} className="hd-button hd-button--secondary" aria-label={`Edit ${user.name}`}><Pencil size={14} />Edit</button>{user.id !== currentUserId && <button type="button" onClick={() => { setDeleteError(''); setDeleting(user); }} className="hd-button hd-button--secondary text-rose-700" aria-label={`Hapus ${user.name}`}><Trash2 size={14} />Hapus</button>}</div></td></tr>)}</tbody></table></div> : <StateMessage>Tidak ada pengguna yang cocok dengan filter.</StateMessage>}
+      {!editing && <FeedbackLine value={feedback} className="border-b px-3 py-2 sm:px-4" />}
+      {filtered.length ? <div className="overflow-x-auto"><table className="w-full min-w-[1100px] text-left"><thead><tr>{['Nama', 'Username', 'Email', 'Role', 'Outlet', 'Status', 'Aksi'].map((column) => <th key={column} className="px-3">{column}</th>)}</tr></thead><tbody>{filtered.map((user) => <tr key={user.id}><td className="px-3 font-medium">{user.name}</td><td className="px-3">{user.username}</td><td className="px-3">{user.email}</td><td className="px-3">{roleName(user.role)}</td><td className="px-3" title={heldOf(user).map((outlet) => `${outlet.name}${outlet.isDefault ? ' (default)' : ''}${outlet.isActive ? '' : ' (nonaktif)'}`).join('\n') || undefined}>{outletSummary(heldOf(user))}</td><td className="px-3"><span className={`hd-badge ${user.isActive ? '' : 'hd-badge--danger'}`}>{user.isActive ? 'Aktif' : 'Nonaktif'}</span></td><td className="px-3"><div className="flex gap-1"><button type="button" onClick={() => openEdit(user)} className="hd-button hd-button--secondary" aria-label={`Edit ${user.name}`}><Pencil size={14} />Edit</button>{user.id !== currentUserId && <button type="button" onClick={() => { setDeleteError(''); setDeleting(user); }} className="hd-button hd-button--secondary text-rose-700" aria-label={`Hapus ${user.name}`}><Trash2 size={14} />Hapus</button>}</div></td></tr>)}</tbody></table></div> : <StateMessage>Tidak ada pengguna yang cocok dengan filter.</StateMessage>}
     </section>
     {deleting && <div className="fixed inset-0 z-[110] grid place-items-center bg-slate-950/45 p-3" onMouseDown={(event) => { if (!deletingBusy && event.target === event.currentTarget) setDeleting(null); }}><section role="alertdialog" aria-modal="true" aria-labelledby="delete-user-title" aria-describedby="delete-user-description" className="hd-surface w-full max-w-md p-4 shadow-xl"><header className="flex items-start gap-3"><span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-rose-50 text-rose-700"><Trash2 size={17} /></span><div><h2 id="delete-user-title">Hapus akun pengguna?</h2><p id="delete-user-description" className="mt-1 text-xs leading-5 text-[#64748B]">Akun <strong className="text-[#1E293B]">{deleting.name}</strong> akan dihapus jika tidak memiliki riwayat. Jika memiliki request, activity log, atau relasi data, akun akan dinonaktifkan agar riwayat tetap tersimpan.</p></div></header>{deleteError && <p role="alert" className="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">{deleteError}</p>}<footer className="mt-4 flex justify-end gap-2"><button type="button" disabled={deletingBusy} onClick={() => setDeleting(null)} className="hd-button hd-button--secondary">Batal</button><button type="button" disabled={deletingBusy} onClick={() => void deleteUser(deleting)} className="hd-button hd-button--primary"><Trash2 size={14} />{deletingBusy ? 'Memproses…' : 'Hapus akun'}</button></footer></section></div>}
-    {editing && <div className="fixed inset-0 z-[100] grid place-items-center bg-slate-950/45 p-3" onMouseDown={(event) => { if (event.target === event.currentTarget) setEditing(null); }}><section role="dialog" aria-modal="true" aria-labelledby="user-editor-title" className="hd-surface max-h-[92dvh] w-full max-w-xl overflow-y-auto p-4 shadow-xl"><header className="mb-3 flex items-start justify-between"><div><h2 id="user-editor-title">{editing === 'new' ? 'Tambah Akun' : 'Edit Pengguna'}</h2><p className="mt-1 text-[11px] text-[#64748B]">Data akun, akses, dan penempatan.</p></div><button type="button" className="hd-icon-button" aria-label="Tutup" onClick={() => setEditing(null)}><X size={17} /></button></header><form onSubmit={saveUser} className="grid gap-3 sm:grid-cols-2"><label className="text-xs font-medium text-[#475569]">Nama<input required value={form.name} onChange={(event) => setForm((old) => ({ ...old, name: event.target.value }))} className="hd-input mt-1" /></label><label className="text-xs font-medium text-[#475569]">Username<input required minLength={3} maxLength={100} pattern="[A-Za-z0-9._-]+" value={form.username} onChange={(event) => setForm((old) => ({ ...old, username: event.target.value }))} className="hd-input mt-1" /></label><label className="text-xs font-medium text-[#475569]">Email<input required type="email" value={form.email} onChange={(event) => setForm((old) => ({ ...old, email: event.target.value }))} className="hd-input mt-1" /></label><label className="text-xs font-medium text-[#475569]">Password {editing !== 'new' && <span className="font-normal text-[#64748B]">(kosongkan bila tidak diubah)</span>}<input type="password" required={editing === 'new'} minLength={6} autoComplete="new-password" value={form.password} onChange={(event) => setForm((old) => ({ ...old, password: event.target.value }))} className="hd-input mt-1" /></label><label className="text-xs font-medium text-[#475569]">Role<select value={form.role} onChange={(event) => setForm((old) => ({ ...old, role: event.target.value, outletIds: [], defaultOutletId: null }))} className="hd-input mt-1"><RoleOptions /></select></label>{form.role === 'OUTLET' && <UserOutletPicker outlets={outlets} form={form} keptInactive={keptInactive} onToggle={(outletId) => setForm((old) => ({ ...old, ...toggleFormOutlet(old, outletId) }))} onDefault={(outletId) => setForm((old) => ({ ...old, defaultOutletId: outletId }))} />}<label className="flex items-center gap-2 text-xs font-medium text-[#475569]"><input type="checkbox" checked={form.isActive} onChange={(event) => setForm((old) => ({ ...old, isActive: event.target.checked }))} />Akun aktif</label>{feedback && <p role="alert" className="sm:col-span-2 text-xs text-rose-700">{feedback}</p>}<footer className="flex justify-end gap-2 border-t border-[#E2E8F0] pt-3 sm:col-span-2"><button type="button" onClick={() => setEditing(null)} className="hd-button hd-button--secondary">Batal</button><button type="submit" disabled={saving} className="hd-button hd-button--primary"><Save size={14} />{saving ? 'Menyimpan…' : 'Simpan'}</button></footer></form></section></div>}
+    {editing && <div className="fixed inset-0 z-[100] grid place-items-center bg-slate-950/45 p-3" onMouseDown={(event) => { if (event.target === event.currentTarget) setEditing(null); }}><section role="dialog" aria-modal="true" aria-labelledby="user-editor-title" className="hd-surface max-h-[92dvh] w-full max-w-xl overflow-y-auto p-4 shadow-xl"><header className="mb-3 flex items-start justify-between"><div><h2 id="user-editor-title">{editing === 'new' ? 'Tambah Akun' : 'Edit Pengguna'}</h2><p className="mt-1 text-[11px] text-[#64748B]">Data akun, akses, dan penempatan.</p></div><button type="button" className="hd-icon-button" aria-label="Tutup" onClick={() => setEditing(null)}><X size={17} /></button></header><form onSubmit={saveUser} className="grid gap-3 sm:grid-cols-2"><label className="text-xs font-medium text-[#475569]">Nama<input required value={form.name} onChange={(event) => setForm((old) => ({ ...old, name: event.target.value }))} className="hd-input mt-1" /></label><label className="text-xs font-medium text-[#475569]">Username<input required minLength={3} maxLength={100} pattern="[A-Za-z0-9._-]+" value={form.username} onChange={(event) => setForm((old) => ({ ...old, username: event.target.value }))} className="hd-input mt-1" /></label><label className="text-xs font-medium text-[#475569]">Email<input required type="email" value={form.email} onChange={(event) => setForm((old) => ({ ...old, email: event.target.value }))} className="hd-input mt-1" /></label><label className="text-xs font-medium text-[#475569]">Password {editing !== 'new' && <span className="font-normal text-[#64748B]">(kosongkan bila tidak diubah)</span>}<input type="password" required={editing === 'new'} minLength={6} autoComplete="new-password" value={form.password} onChange={(event) => setForm((old) => ({ ...old, password: event.target.value }))} className="hd-input mt-1" /></label><label className="text-xs font-medium text-[#475569]">Role<select value={form.role} onChange={(event) => setForm((old) => ({ ...old, role: event.target.value, outletIds: [], defaultOutletId: null }))} className="hd-input mt-1"><RoleOptions /></select></label>{form.role === 'OUTLET' && <UserOutletPicker outlets={outlets} form={form} keptInactive={keptInactive} onToggle={(outletId) => setForm((old) => ({ ...old, ...toggleFormOutlet(old, outletId) }))} onDefault={(outletId) => setForm((old) => ({ ...old, defaultOutletId: outletId }))} />}<label className="flex items-center gap-2 text-xs font-medium text-[#475569]"><input type="checkbox" checked={form.isActive} onChange={(event) => setForm((old) => ({ ...old, isActive: event.target.checked }))} />Akun aktif</label><FeedbackLine value={feedback} className="rounded-lg border px-3 py-2 sm:col-span-2" /><footer className="flex justify-end gap-2 border-t border-[#E2E8F0] pt-3 sm:col-span-2"><button type="button" onClick={() => setEditing(null)} className="hd-button hd-button--secondary">Batal</button><button type="submit" disabled={saving} className="hd-button hd-button--primary"><Save size={14} />{saving ? 'Menyimpan…' : 'Simpan'}</button></footer></form></section></div>}
   </div>;
 }
 
+type Feedback = { text: string; error?: boolean } | null;
+function FeedbackLine({ value, className }: { value: Feedback; className: string }) {
+  if (!value) return null;
+  return <p role={value.error ? 'alert' : 'status'} className={`text-xs ${value.error ? 'border-rose-200 bg-rose-50 text-rose-800' : 'border-emerald-200 bg-emerald-50 text-emerald-800'} ${className}`}>{value.text}</p>;
+}
+
+const ROLE_LABELS: [string, string][] = [['ADMIN', 'Admin'], ['WAREHOUSE', 'Warehouse'], ['FINANCE', 'Finance'], ['AUDITOR', 'Auditor'], ['OUTLET', 'Outlet']];
+const roleName = (role: string) => ROLE_LABELS.find(([value]) => value === role.toUpperCase())?.[1] ?? role;
 function RoleOptions() {
-  return <>{[['ADMIN', 'Admin'], ['WAREHOUSE', 'Warehouse'], ['FINANCE', 'Finance'], ['AUDITOR', 'Auditor'], ['OUTLET', 'Outlet']].map(([value, label]) => <option value={value} key={value}>{label}</option>)}</>;
+  return <>{ROLE_LABELS.map(([value, label]) => <option value={value} key={value}>{label}</option>)}</>;
 }
 
 function OutletOptions({ outlets }: { outlets: Outlet[] }) {
@@ -322,7 +333,7 @@ function OutletManagementPanel({ outlets, archived, headers, onRefresh }: { outl
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const [savingId, setSavingId] = useState<number | null>(null);
   const [savingNew, setSavingNew] = useState(false);
-  const [feedback, setFeedback] = useState('');
+  const [feedback, setFeedback] = useState<Feedback>(null);
   const [createForm, setCreateForm] = useState({ code: '', name: '', address: '' });
   const [deleting, setDeleting] = useState<ManagedOutlet | null>(null);
   const [showArchive, setShowArchive] = useState(false);
@@ -342,73 +353,74 @@ function OutletManagementPanel({ outlets, archived, headers, onRefresh }: { outl
   });
   const saveOutlet = async (outlet: ManagedOutlet) => {
     const draft = drafts[outlet.id]; if (!draft) return;
-    setSavingId(outlet.id); setFeedback('');
+    setSavingId(outlet.id); setFeedback(null);
     try {
       const response = await fetch(`/api/admin/outlets/${outlet.id}`, { method: 'PATCH', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify(draft) });
       const result = await response.json(); if (!response.ok) throw new Error(result.error || 'Gagal menyimpan outlet.');
-      setFeedback(`Perubahan outlet ${draft.name} berhasil disimpan.`); onRefresh();
-    } catch (reason) { setFeedback(reason instanceof Error ? reason.message : 'Gagal menyimpan outlet.'); }
+      setFeedback({ text: `Perubahan outlet ${draft.name} berhasil disimpan.` }); onRefresh();
+    } catch (reason) { setFeedback({ error: true, text: reason instanceof Error ? reason.message : 'Gagal menyimpan outlet.' }); }
     finally { setSavingId(null); }
   };
   const createOutlet = async (event: React.FormEvent) => {
-    event.preventDefault(); setSavingNew(true); setFeedback('');
+    event.preventDefault(); setSavingNew(true); setFeedback(null);
     try {
       const response = await fetch('/api/admin/outlets', { method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify(createForm) });
       const result = await response.json(); if (!response.ok) throw new Error(result.error || 'Gagal menambahkan outlet.');
-      setCreateForm({ code: '', name: '', address: '' }); setShowCreate(false); setFeedback('Outlet baru berhasil ditambahkan.'); onRefresh();
-    } catch (reason) { setFeedback(reason instanceof Error ? reason.message : 'Gagal menambahkan outlet.'); }
+      setCreateForm({ code: '', name: '', address: '' }); setShowCreate(false); setFeedback({ text: 'Outlet baru berhasil ditambahkan.' }); onRefresh();
+    } catch (reason) { setFeedback({ error: true, text: reason instanceof Error ? reason.message : 'Gagal menambahkan outlet.' }); }
     finally { setSavingNew(false); }
   };
   const restoreOutlet = async (outlet: ArchivedOutlet) => {
-    setRestoringId(outlet.id); setFeedback('');
+    setRestoringId(outlet.id); setFeedback(null);
     try {
       const response = await fetch(`/api/admin/outlets/${outlet.id}/restore`, { method: 'POST', headers });
       const result = await response.json(); if (!response.ok) throw new Error(result.error || 'Gagal memulihkan outlet.');
-      setFeedback(`Outlet ${outlet.name} dipulihkan ke daftar (masih nonaktif; aktifkan lewat kolom Status bila buka lagi).`); onRefresh();
-    } catch (reason) { setFeedback(reason instanceof Error ? reason.message : 'Gagal memulihkan outlet.'); }
+      setFeedback({ text: `Outlet ${outlet.name} dipulihkan ke daftar (masih nonaktif; aktifkan lewat kolom Status bila buka lagi).` }); onRefresh();
+    } catch (reason) { setFeedback({ error: true, text: reason instanceof Error ? reason.message : 'Gagal memulihkan outlet.' }); }
     finally { setRestoringId(null); }
   };
   // Takes the account out of this outlet only; its requests stay as they are.
   const revokeUser = async () => {
     if (!revoking) return;
-    setRevokeBusy(true); setRevokeError(''); setFeedback('');
+    setRevokeBusy(true); setRevokeError(''); setFeedback(null);
     try {
       const response = await fetch(`/api/admin/outlets/${revoking.outlet.id}/users/${revoking.user.id}`, { method: 'DELETE', headers });
       const result = await response.json(); if (!response.ok) throw new Error(result.error || 'Gagal mencabut pengguna dari outlet.');
-      setFeedback(`${revoking.user.name} tidak lagi ditempatkan di ${revoking.outlet.name}. Request yang sudah ada tetap tersimpan.`);
+      setFeedback({ text: `${revoking.user.name} tidak lagi ditempatkan di ${revoking.outlet.name}. Request yang sudah ada tetap tersimpan.` });
       setRevoking(null); onRefresh();
     } catch (reason) { setRevokeError(reason instanceof Error ? reason.message : 'Gagal mencabut pengguna dari outlet.'); }
     finally { setRevokeBusy(false); }
   };
+  useEscape(Boolean(revoking) && !revokeBusy, () => setRevoking(null));
   return <section className="hd-surface overflow-hidden">
-    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] px-3 py-2.5 sm:px-4"><div><h2>Outlet Management</h2><p className="mt-0.5 text-[11px] text-[#64748B]">{outlets.length} outlet · outlet tutup yang punya riwayat diarsipkan, bukan dihapus dari laporan.</p></div><button type="button" onClick={() => setShowCreate((value) => !value)} className="hd-button hd-button--primary"><Plus size={15} />Tambah Outlet</button></div>
-    {showCreate && <form onSubmit={createOutlet} className="grid gap-2 border-b border-[#E2E8F0] bg-[#F8FAFC] p-3 sm:grid-cols-2 lg:grid-cols-4"><input required value={createForm.code} onChange={(event) => setCreateForm((old) => ({ ...old, code: event.target.value }))} placeholder="Kode outlet (OTL-001)" className="hd-input" /><input required value={createForm.name} onChange={(event) => setCreateForm((old) => ({ ...old, name: event.target.value }))} placeholder="Nama outlet" className="hd-input" /><input value={createForm.address} onChange={(event) => setCreateForm((old) => ({ ...old, address: event.target.value }))} placeholder="Alamat" className="hd-input" /><button disabled={savingNew} className="hd-button hd-button--primary">{savingNew ? 'Menyimpan…' : 'Simpan Outlet'}</button></form>}
-    <div className="grid gap-2 border-b border-[#E2E8F0] p-3 sm:grid-cols-2"><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Cari kode, nama, atau alamat outlet" className="hd-input" /><select value={status} onChange={(event) => setStatus(event.target.value)} className="hd-input"><option value="all">Semua Status</option><option value="active">Aktif</option><option value="inactive">Nonaktif</option></select></div>
-    {feedback && <p role="status" className="border-b border-[#E2E8F0] px-3 py-2 text-xs text-[#475569] sm:px-4">{feedback}</p>}
-    {filtered.length ? <div className="overflow-x-auto"><table className="w-full min-w-[1040px] text-left"><thead><tr>{['Kode Outlet', 'Nama Outlet', 'Alamat', 'Status', 'Pengguna', 'Aksi'].map((column) => <th key={column} className="px-3">{column}</th>)}</tr></thead><tbody>{filtered.map((outlet) => {
+    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] px-3 py-2.5 sm:px-4"><div><h2 className="sr-only">Outlet Management</h2><p className="text-[11px] text-[#64748B]">{outlets.length} outlet · outlet tutup yang punya riwayat diarsipkan, bukan dihapus dari laporan.</p></div><button type="button" onClick={() => setShowCreate((value) => !value)} className="hd-button hd-button--primary"><Plus size={15} />Tambah Outlet</button></div>
+    {showCreate && <form onSubmit={createOutlet} className="grid gap-2 border-b border-[#E2E8F0] bg-[#F8FAFC] p-3 sm:grid-cols-2 lg:grid-cols-4"><input required value={createForm.code} onChange={(event) => setCreateForm((old) => ({ ...old, code: event.target.value }))} aria-label="Kode outlet" placeholder="Kode outlet (OTL-001)" className="hd-input" /><input required value={createForm.name} onChange={(event) => setCreateForm((old) => ({ ...old, name: event.target.value }))} aria-label="Nama outlet" placeholder="Nama outlet" className="hd-input" /><input value={createForm.address} onChange={(event) => setCreateForm((old) => ({ ...old, address: event.target.value }))} aria-label="Alamat" placeholder="Alamat" className="hd-input" /><button disabled={savingNew} className="hd-button hd-button--primary">{savingNew ? 'Menyimpan…' : 'Simpan Outlet'}</button></form>}
+    <div className="grid gap-2 border-b border-[#E2E8F0] p-3 sm:grid-cols-2"><input value={search} onChange={(event) => setSearch(event.target.value)} aria-label="Cari outlet" placeholder="Cari kode, nama, atau alamat outlet" className="hd-input" /><select aria-label="Filter status outlet" value={status} onChange={(event) => setStatus(event.target.value)} className="hd-input"><option value="all">Semua Status</option><option value="active">Aktif</option><option value="inactive">Nonaktif</option></select></div>
+    <FeedbackLine value={feedback} className="border-b px-3 py-2 sm:px-4" />
+    {filtered.length ? <div className="overflow-x-auto"><table className="w-full min-w-[900px] text-left"><thead><tr>{['Kode Outlet', 'Nama Outlet', 'Alamat', 'Status', 'Pengguna', 'Aksi'].map((column) => <th key={column} className="px-3">{column}</th>)}</tr></thead><tbody>{filtered.map((outlet) => {
       const draft = drafts[outlet.id] || { code: outlet.code, name: outlet.name, address: outlet.address || '', isActive: Boolean(outlet.isActive) };
       const changed = draft.code !== outlet.code || draft.name !== outlet.name || draft.address !== (outlet.address || '') || draft.isActive !== Boolean(outlet.isActive);
       return <React.Fragment key={outlet.id}><tr>
-        <td className="px-3"><input aria-label={`Kode ${outlet.name}`} value={draft.code} onChange={(event) => setDrafts((old) => ({ ...old, [outlet.id]: { ...draft, code: event.target.value } }))} className="hd-input min-w-[130px]" /></td>
-        <td className="px-3"><input aria-label={`Nama ${outlet.name}`} value={draft.name} onChange={(event) => setDrafts((old) => ({ ...old, [outlet.id]: { ...draft, name: event.target.value } }))} className="hd-input min-w-[160px]" /></td>
-        <td className="px-3"><input aria-label={`Alamat ${outlet.name}`} value={draft.address} onChange={(event) => setDrafts((old) => ({ ...old, [outlet.id]: { ...draft, address: event.target.value } }))} className="hd-input min-w-[190px]" placeholder="Belum diisi" /></td>
+        <td className="px-3"><input aria-label={`Kode ${outlet.name}`} value={draft.code} onChange={(event) => setDrafts((old) => ({ ...old, [outlet.id]: { ...draft, code: event.target.value } }))} className="hd-input min-w-[90px]" /></td>
+        <td className="px-3"><input aria-label={`Nama ${outlet.name}`} value={draft.name} onChange={(event) => setDrafts((old) => ({ ...old, [outlet.id]: { ...draft, name: event.target.value } }))} className="hd-input min-w-[140px]" /></td>
+        <td className="px-3"><input aria-label={`Alamat ${outlet.name}`} value={draft.address} onChange={(event) => setDrafts((old) => ({ ...old, [outlet.id]: { ...draft, address: event.target.value } }))} className="hd-input min-w-[150px]" placeholder="Belum diisi" /></td>
         <td className="px-3"><select aria-label={`Status ${outlet.name}`} value={draft.isActive ? 'active' : 'inactive'} onChange={(event) => setDrafts((old) => ({ ...old, [outlet.id]: { ...draft, isActive: event.target.value === 'active' } }))} className="hd-input min-w-[110px]"><option value="active">Aktif</option><option value="inactive">Nonaktif</option></select></td>
-        <td className="px-3"><button type="button" onClick={() => setExpandedId(expandedId === outlet.id ? null : outlet.id)} className="text-left text-xs font-semibold text-[#475569] hover:text-[#F0002B]">{outlet.assignedUsers} pengguna · {outlet.requestCount} request</button></td>
+        <td className="px-3"><button type="button" onClick={() => setExpandedId(expandedId === outlet.id ? null : outlet.id)} aria-expanded={expandedId === outlet.id} className="inline-flex min-h-[34px] items-center gap-1 text-left text-xs font-semibold text-[#475569] hover:text-[#F0002B]">{expandedId === outlet.id ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronRight size={14} aria-hidden="true" />}{outlet.assignedUsers} pengguna · {outlet.requestCount} request</button></td>
         <td className="px-3"><div className="flex gap-1">
           <button type="button" disabled={!changed || savingId === outlet.id} onClick={() => void saveOutlet(outlet)} className="hd-button hd-button--secondary">{savingId === outlet.id ? 'Menyimpan…' : 'Simpan'}</button>
           <button type="button" onClick={() => setDeleting(outlet)} className="hd-button hd-button--secondary text-rose-700" aria-label={`Hapus ${outlet.name}`}><Trash2 size={14} />Hapus</button>
         </div></td>
-      </tr>{expandedId === outlet.id && <tr><td colSpan={6} className="bg-[#F8FAFC] px-4 py-2.5"><p className="mb-1 text-[11px] font-semibold text-[#64748B]">Pengguna yang ditempatkan</p>{outlet.users.length ? <div className="flex flex-wrap gap-2">{outlet.users.map((user) => <span key={user.id} className="hd-badge inline-flex items-center gap-1.5">{user.name} · {user.email}{user.isActive ? '' : ' · Nonaktif'}<button type="button" onClick={() => { setRevokeError(''); setRevoking({ outlet, user }); }} className="rounded px-1 font-bold text-[#D80027] hover:bg-[#FEE2E2]" title={`Cabut ${user.name} dari ${outlet.name}`} aria-label={`Cabut ${user.name} dari ${outlet.name}`}>×</button></span>)}</div> : <span className="text-xs text-[#64748B]">Belum ada pengguna yang ditempatkan.</span>}</td></tr>}</React.Fragment>;
+      </tr>{expandedId === outlet.id && <tr><td colSpan={6} className="bg-[#F8FAFC] px-4 py-2.5"><p className="mb-1 text-[11px] font-semibold text-[#64748B]">Pengguna yang ditempatkan</p>{outlet.users.length ? <div className="flex flex-wrap gap-2">{outlet.users.map((user) => <span key={user.id} className="hd-badge inline-flex items-center gap-1.5">{user.name} · {user.email}{user.isActive ? '' : ' · Nonaktif'}<button type="button" onClick={() => { setRevokeError(''); setRevoking({ outlet, user }); }} className="grid h-6 w-6 place-items-center rounded text-[#D80027] hover:bg-[#FEE2E2]" title={`Cabut ${user.name} dari ${outlet.name}`} aria-label={`Cabut ${user.name} dari ${outlet.name}`}><X size={13} aria-hidden="true" /></button></span>)}</div> : <span className="text-xs text-[#64748B]">Belum ada pengguna yang ditempatkan.</span>}</td></tr>}</React.Fragment>;
     })}</tbody></table></div> : <StateMessage>Tidak ada outlet yang cocok dengan filter.</StateMessage>}
     {archived.length > 0 && <div className="border-t border-[#E2E8F0]">
-      <button type="button" onClick={() => setShowArchive((v) => !v)} aria-expanded={showArchive} className="w-full px-3 py-2.5 text-left text-xs font-semibold text-[#475569] hover:bg-[#F8FAFC] sm:px-4">{showArchive ? '▾' : '▸'} Arsip outlet tutup ({archived.length})</button>
+      <button type="button" onClick={() => setShowArchive((v) => !v)} aria-expanded={showArchive} className="flex w-full items-center gap-1 px-3 py-2.5 text-left text-xs font-semibold text-[#475569] hover:bg-[#F8FAFC] sm:px-4">{showArchive ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronRight size={14} aria-hidden="true" />}Arsip outlet tutup ({archived.length})</button>
       {showArchive && <div className="overflow-x-auto"><table className="w-full min-w-[640px] text-left"><thead><tr>{['Kode', 'Nama Outlet', 'Request tersimpan', 'Diarsipkan', 'Aksi'].map((column) => <th key={column} className="px-3">{column}</th>)}</tr></thead><tbody>
         {archived.map((outlet) => <tr key={outlet.id}><td className="px-3 text-xs">{outlet.code}</td><td className="px-3 text-xs font-semibold">{outlet.name}</td><td className="px-3 text-xs">{outlet.requestCount} request</td>
           <td className="px-3 text-xs text-[#64748B]">{new Date(outlet.archivedAt).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', dateStyle: 'medium', timeStyle: 'short' })}{outlet.archivedBy ? ` · ${outlet.archivedBy}` : ''}</td>
           <td className="px-3"><button type="button" disabled={restoringId === outlet.id} onClick={() => void restoreOutlet(outlet)} className="hd-button hd-button--secondary"><RotateCcw size={14} />{restoringId === outlet.id ? 'Memulihkan…' : 'Pulihkan'}</button></td></tr>)}
       </tbody></table></div>}
     </div>}
-    {deleting && <CloseOutletDialog outlet={deleting} headers={headers} onCancel={() => setDeleting(null)} onDone={(message) => { setDeleting(null); setFeedback(message); onRefresh(); }} />}
+    {deleting && <CloseOutletDialog outlet={deleting} headers={headers} onCancel={() => setDeleting(null)} onDone={(message) => { setDeleting(null); setFeedback({ text: message }); onRefresh(); }} />}
     {revoking && <div className="fixed inset-0 z-[110] grid place-items-center bg-slate-950/45 p-3" onMouseDown={(event) => { if (!revokeBusy && event.target === event.currentTarget) setRevoking(null); }}>
       <section role="alertdialog" aria-modal="true" aria-labelledby="revoke-outlet-user-title" className="hd-surface w-full max-w-md p-4 shadow-xl">
         <h2 id="revoke-outlet-user-title">Cabut pengguna dari outlet?</h2>
@@ -469,6 +481,7 @@ function CloseOutletDialog({ outlet, headers, onCancel, onDone }: { outlet: Mana
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'Gagal menutup outlet.'); }
     finally { setBusy(false); }
   };
+  useEscape(!busy, onCancel);
   return <div className="fixed inset-0 z-[110] grid place-items-center bg-slate-950/45 p-3" onMouseDown={(event) => { if (!busy && event.target === event.currentTarget) onCancel(); }}>
     <section role="alertdialog" aria-modal="true" aria-labelledby="close-outlet-title" className="hd-surface flex max-h-[92dvh] w-full max-w-2xl flex-col p-4 shadow-xl">
       <header className="flex items-start gap-3"><span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-rose-50 text-rose-700"><Trash2 size={17} /></span><div>
@@ -495,20 +508,23 @@ function CloseOutletDialog({ outlet, headers, onCancel, onDone }: { outlet: Mana
   </div>;
 }
 
-function DataTable({ title, description, columns, rows }: { title: string; description: string; columns: string[]; rows: React.ReactNode[][] }) {
-  return <section className="hd-surface overflow-hidden"><div className="border-b border-[#E2E8F0] px-3 py-2.5 sm:px-4"><h2>{title}</h2><p className="mt-0.5 text-[11px] text-[#64748B]">{description}</p></div>{rows.length ? <div className="overflow-x-auto"><table className="w-full min-w-[560px] text-left"><thead><tr>{columns.map((column) => <th key={column} className="px-3">{column}</th>)}</tr></thead><tbody>{rows.map((row, index) => <tr key={index}>{row.map((cell, cellIndex) => <td key={cellIndex} className="px-3">{cell}</td>)}</tr>)}</tbody></table></div> : <StateMessage>Tidak ada data untuk ditampilkan.</StateMessage>}</section>;
+function DataTable({ title, hideTitle, description, columns, rows }: { title: string; hideTitle?: boolean; description: string; columns: string[]; rows: React.ReactNode[][] }) {
+  // Figures (numbers and rupiah) line up on the right, header included.
+  const numeric = (index: number) => rows.length > 0 && rows.every((row) => typeof row[index] === 'number' || /^-?Rp\s?/.test(String(row[index])));
+  const cellClass = (index: number) => `px-3${numeric(index) ? ' text-right tabular-nums' : ''}${/^Kode/.test(columns[index]) ? ' whitespace-nowrap' : ''}`;
+  return <section className="hd-surface overflow-hidden"><div className="border-b border-[#E2E8F0] px-3 py-2.5 sm:px-4"><h2 className={hideTitle ? 'sr-only' : undefined}>{title}</h2><p className="mt-0.5 text-[11px] text-[#64748B]">{description}</p></div>{rows.length ? <div className="overflow-x-auto"><table className="w-full min-w-[560px] text-left"><thead><tr>{columns.map((column, index) => <th key={column} className={cellClass(index)}>{column}</th>)}</tr></thead><tbody>{rows.map((row, index) => <tr key={index}>{row.map((cell, cellIndex) => <td key={cellIndex} className={cellClass(cellIndex)}>{cell}</td>)}</tr>)}</tbody></table></div> : <StateMessage>Tidak ada data untuk ditampilkan.</StateMessage>}</section>;
 }
 
 function BrandingSettingsEditor({ branding, headers, onSaved }: { branding: BrandingConfig; headers: Record<string, string>; onSaved: (branding: BrandingConfig) => void }) {
   const [form, setForm] = useState(branding);
   const [files, setFiles] = useState<Partial<Record<'mainLogo' | 'sidebarLogo' | 'favicon', File>>>({});
   const [saving, setSaving] = useState(false);
-  const [feedback, setFeedback] = useState('');
+  const [feedback, setFeedback] = useState<Feedback>(null);
   useEffect(() => { setForm(branding); setFiles({}); }, [branding]);
   const selectFile = (key: 'mainLogo' | 'sidebarLogo' | 'favicon', file?: File) => {
     if (!file) return;
-    if (!['image/png', 'image/jpeg', 'image/webp', 'image/svg+xml'].includes(file.type) || file.size > 2 * 1024 * 1024) { setFeedback('Gunakan PNG, JPG, WEBP, atau SVG maksimal 2 MB.'); return; }
-    setFiles((old) => ({ ...old, [key]: file })); setForm((old) => ({ ...old, [key]: URL.createObjectURL(file) })); setFeedback('');
+    if (!['image/png', 'image/jpeg', 'image/webp', 'image/svg+xml'].includes(file.type) || file.size > 2 * 1024 * 1024) { setFeedback({ error: true, text: 'Gunakan PNG, JPG, WEBP, atau SVG maksimal 2 MB.' }); return; }
+    setFiles((old) => ({ ...old, [key]: file })); setForm((old) => ({ ...old, [key]: URL.createObjectURL(file) })); setFeedback(null);
   };
   const uploadFile = async (file: File) => {
     const response = await fetch('/api/admin/branding/assets', { method: 'POST', headers: { ...headers, 'Content-Type': file.type }, body: await file.arrayBuffer() });
@@ -516,37 +532,49 @@ function BrandingSettingsEditor({ branding, headers, onSaved }: { branding: Bran
     return String(result.url);
   };
   const save = async (next: BrandingConfig) => {
-    setSaving(true); setFeedback('');
+    setSaving(true); setFeedback(null);
     try {
       const uploaded = { ...next };
       for (const key of ['mainLogo', 'sidebarLogo', 'favicon'] as const) if (files[key]) uploaded[key] = await uploadFile(files[key]!);
       const response = await fetch('/api/admin/branding', { method: 'PUT', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify(uploaded) });
       const result = await response.json(); if (!response.ok) throw new Error(result.error || 'Gagal menyimpan branding.');
-      setFiles({}); setForm(result.branding); onSaved(result.branding); setFeedback('Branding berhasil disimpan dan diterapkan.');
-    } catch (reason) { setFeedback(reason instanceof Error ? reason.message : 'Gagal menyimpan branding.'); }
+      setFiles({}); setForm(result.branding); onSaved(result.branding); setFeedback({ text: 'Branding berhasil disimpan dan diterapkan.' });
+    } catch (reason) { setFeedback({ error: true, text: reason instanceof Error ? reason.message : 'Gagal menyimpan branding.' }); }
     finally { setSaving(false); }
   };
   const reset = () => void save({ appName: 'HD Hub Management', subtitle: 'Inventory & Operations', mainLogo: '', sidebarLogo: '', favicon: '' });
-  const field = (key: 'mainLogo' | 'sidebarLogo' | 'favicon', label: string) => <label key={key} className="hd-surface flex min-w-0 flex-col gap-2 p-3"><span className="text-xs font-semibold text-[#334155]">{label}</span><div className="grid min-h-20 place-items-center rounded-lg border border-dashed border-[#CBD5E1] bg-[#F8FAFC] p-2">{form[key] ? <img src={form[key]} alt={`Preview ${label}`} className="max-h-16 max-w-full object-contain" /> : <ImagePlus size={22} className="text-[#94A3B8]" />}</div><input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" onChange={(event) => selectFile(key, event.target.files?.[0])} className="text-[11px] text-[#64748B]" /><small className="text-[10px] text-[#64748B]">PNG, JPG, WEBP, SVG · maks. 2 MB</small></label>;
-  return <section className="hd-surface space-y-3 p-3 sm:p-4"><div><h2>Branding Aplikasi</h2><p className="mt-0.5 text-[11px] text-[#64748B]">Konfigurasi ini digunakan bersama oleh halaman autentikasi dan seluruh role.</p></div><div className="grid gap-2 sm:grid-cols-2"><label className="text-xs font-medium text-[#475569]">Nama aplikasi<input className="hd-input mt-1" maxLength={120} value={form.appName} onChange={(event) => setForm((old) => ({ ...old, appName: event.target.value }))} /></label><label className="text-xs font-medium text-[#475569]">Subtitle / tagline<input className="hd-input mt-1" maxLength={180} value={form.subtitle} onChange={(event) => setForm((old) => ({ ...old, subtitle: event.target.value }))} /></label></div><div className="grid gap-2 md:grid-cols-3">{field('mainLogo', 'Logo utama aplikasi')}{field('sidebarLogo', 'Logo sidebar / header')}{field('favicon', 'Favicon browser')}</div>{feedback && <p role="status" className="text-xs text-[#475569]">{feedback}</p>}<div className="flex flex-wrap justify-end gap-2"><button type="button" onClick={reset} disabled={saving} className="hd-button hd-button--secondary"><RotateCcw size={14} />Reset ke Default</button><button type="button" onClick={() => void save(form)} disabled={saving} className="hd-button hd-button--primary"><Save size={14} />{saving ? 'Menyimpan…' : 'Simpan Branding'}</button></div></section>;
+  const field = (key: 'mainLogo' | 'sidebarLogo' | 'favicon', label: string) => <label key={key} className="hd-surface flex min-w-0 flex-col gap-2 p-3"><span className="text-xs font-semibold text-[#334155]">{label}</span><div className="grid min-h-20 place-items-center rounded-lg border border-dashed border-[#CBD5E1] bg-[#F8FAFC] p-2">{form[key] ? <img src={form[key]} alt={`Preview ${label}`} className="max-h-16 max-w-full object-contain" /> : <ImagePlus size={22} className="text-[#64748B]" />}</div><input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" onChange={(event) => selectFile(key, event.target.files?.[0])} className="text-[11px] text-[#64748B]" /><small className="text-[11px] text-[#64748B]">PNG, JPG, WEBP, SVG · maks. 2 MB</small></label>;
+  return <section className="hd-surface space-y-3 p-3 sm:p-4"><div><h2 className="sr-only">Branding Aplikasi</h2><p className="text-[11px] text-[#64748B]">Konfigurasi ini digunakan bersama oleh halaman autentikasi dan seluruh role.</p></div><div className="grid gap-2 sm:grid-cols-2"><label className="text-xs font-medium text-[#475569]">Nama aplikasi<input className="hd-input mt-1" maxLength={120} value={form.appName} onChange={(event) => setForm((old) => ({ ...old, appName: event.target.value }))} /></label><label className="text-xs font-medium text-[#475569]">Subtitle / tagline<input className="hd-input mt-1" maxLength={180} value={form.subtitle} onChange={(event) => setForm((old) => ({ ...old, subtitle: event.target.value }))} /></label></div><div className="grid gap-2 md:grid-cols-3">{field('mainLogo', 'Logo utama aplikasi')}{field('sidebarLogo', 'Logo sidebar / header')}{field('favicon', 'Favicon browser')}</div><FeedbackLine value={feedback} className="rounded-lg border px-3 py-2" /><div className="flex flex-wrap justify-end gap-2"><button type="button" onClick={reset} disabled={saving} className="hd-button hd-button--secondary"><RotateCcw size={14} />Reset ke Default</button><button type="button" onClick={() => void save(form)} disabled={saving} className="hd-button hd-button--primary"><Save size={14} />{saving ? 'Menyimpan…' : 'Simpan Branding'}</button></div></section>;
 }
 
 function SystemSettingsEditor({ system, headers, onSaved }: { system: SystemConfig; headers: Record<string, string>; onSaved: (system: SystemConfig) => void }) {
   const [form, setForm] = useState(system);
   const [saving, setSaving] = useState(false);
-  const [feedback, setFeedback] = useState('');
+  const [feedback, setFeedback] = useState<Feedback>(null);
   useEffect(() => setForm(system), [system]);
   const save = async () => {
-    setSaving(true); setFeedback('');
-    try { const response = await fetch('/api/admin/system-settings', { method: 'PUT', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify(form) }); const result = await response.json(); if (!response.ok) throw new Error(result.error || 'Gagal menyimpan pengaturan.'); onSaved(result.system); setFeedback('Pengaturan sistem berhasil disimpan.'); }
-    catch (reason) { setFeedback(reason instanceof Error ? reason.message : 'Gagal menyimpan pengaturan.'); }
+    setSaving(true); setFeedback(null);
+    try { const response = await fetch('/api/admin/system-settings', { method: 'PUT', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify(form) }); const result = await response.json(); if (!response.ok) throw new Error(result.error || 'Gagal menyimpan pengaturan.'); onSaved(result.system); setFeedback({ text: 'Pengaturan sistem berhasil disimpan.' }); }
+    catch (reason) { setFeedback({ error: true, text: reason instanceof Error ? reason.message : 'Gagal menyimpan pengaturan.' }); }
     finally { setSaving(false); }
   };
-  return <section className="hd-surface space-y-3 p-3 sm:p-4"><div><h2>System Settings</h2><p className="mt-0.5 text-[11px] text-[#64748B]">Pengaturan default organisasi dan format tampilan.</p></div><div className="grid gap-2 sm:grid-cols-2"><label className="text-xs font-medium text-[#475569]">Nama sistem<input className="hd-input mt-1" maxLength={120} value={form.systemName} onChange={(event) => setForm((old) => ({ ...old, systemName: event.target.value }))} /></label><label className="text-xs font-medium text-[#475569]">Informasi organisasi<input className="hd-input mt-1" maxLength={500} value={form.organizationInfo} onChange={(event) => setForm((old) => ({ ...old, organizationInfo: event.target.value }))} placeholder="Alamat atau informasi organisasi" /></label><label className="text-xs font-medium text-[#475569]">Format tanggal<select className="hd-input mt-1" value={form.dateFormat} onChange={(event) => setForm((old) => ({ ...old, dateFormat: event.target.value }))}><option value="DD MMM YYYY">22 Okt 2026</option><option value="DD/MM/YYYY">22/10/2026</option><option value="YYYY-MM-DD">2026-10-22</option></select></label><label className="text-xs font-medium text-[#475569]">Zona waktu<select className="hd-input mt-1" value={form.timeZone} onChange={(event) => setForm((old) => ({ ...old, timeZone: event.target.value }))}><option value="Asia/Jakarta">Asia/Jakarta (WIB)</option></select></label><label className="text-xs font-medium text-[#475569]">Mata uang<select className="hd-input mt-1" value={form.currency} onChange={(event) => setForm((old) => ({ ...old, currency: event.target.value }))}><option value="IDR">Rupiah (IDR)</option></select></label></div><label className="flex items-start gap-2 text-xs text-[#475569]"><input type="checkbox" className="mt-0.5" checked={Boolean(form.outletCanViewCost)} onChange={(event) => setForm((old) => ({ ...old, outletCanViewCost: event.target.checked }))} /><span><span className="font-medium text-[#1E293B]">Role Outlet boleh melihat HPP dan Estimasi Keuntungan</span><br />Hanya untuk outlet milik akun tersebut. Nonaktif secara default.</span></label>{feedback && <p role="status" className="text-xs text-[#475569]">{feedback}</p>}<div className="flex justify-end"><button type="button" onClick={() => void save()} disabled={saving} className="hd-button hd-button--primary"><Save size={14} />{saving ? 'Menyimpan…' : 'Simpan Pengaturan'}</button></div></section>;
+  return <section className="hd-surface space-y-3 p-3 sm:p-4"><div><h2 className="sr-only">System Settings</h2><p className="text-[11px] text-[#64748B]">Pengaturan default organisasi dan format tampilan.</p></div><div className="grid gap-2 sm:grid-cols-2"><label className="text-xs font-medium text-[#475569]">Nama sistem<input className="hd-input mt-1" maxLength={120} value={form.systemName} onChange={(event) => setForm((old) => ({ ...old, systemName: event.target.value }))} /></label><label className="text-xs font-medium text-[#475569]">Informasi organisasi<input className="hd-input mt-1" maxLength={500} value={form.organizationInfo} onChange={(event) => setForm((old) => ({ ...old, organizationInfo: event.target.value }))} placeholder="Alamat atau informasi organisasi" /></label><label className="text-xs font-medium text-[#475569]">Format tanggal<select className="hd-input mt-1" value={form.dateFormat} onChange={(event) => setForm((old) => ({ ...old, dateFormat: event.target.value }))}><option value="DD MMM YYYY">22 Okt 2026</option><option value="DD/MM/YYYY">22/10/2026</option><option value="YYYY-MM-DD">2026-10-22</option></select></label><label className="text-xs font-medium text-[#475569]">Zona waktu<select className="hd-input mt-1" value={form.timeZone} onChange={(event) => setForm((old) => ({ ...old, timeZone: event.target.value }))}><option value="Asia/Jakarta">Asia/Jakarta (WIB)</option></select></label><label className="text-xs font-medium text-[#475569]">Mata uang<select className="hd-input mt-1" value={form.currency} onChange={(event) => setForm((old) => ({ ...old, currency: event.target.value }))}><option value="IDR">Rupiah (IDR)</option></select></label></div><label className="flex items-start gap-2 text-xs text-[#475569]"><input type="checkbox" className="mt-0.5" checked={Boolean(form.outletCanViewCost)} onChange={(event) => setForm((old) => ({ ...old, outletCanViewCost: event.target.checked }))} /><span><span className="font-medium text-[#1E293B]">Role Outlet boleh melihat HPP dan Estimasi Keuntungan</span><br />Hanya untuk outlet milik akun tersebut. Nonaktif secara default.</span></label><FeedbackLine value={feedback} className="rounded-lg border px-3 py-2" /><div className="flex justify-end"><button type="button" onClick={() => void save()} disabled={saving} className="hd-button hd-button--primary"><Save size={14} />{saving ? 'Menyimpan…' : 'Simpan Pengaturan'}</button></div></section>;
 }
 
 function AdminActivityTable({ logs }: { logs: any[] }) {
-  return <DataTable title="Activity Logs Administrasi" description="Perubahan pengaturan dan akses administratif terbaru." columns={['Waktu', 'Pelaku', 'Aksi', 'Target', 'Rincian']} rows={logs.map((log) => [new Date(log.createdAt).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' }), log.actorName, log.action, `${log.targetType}${log.targetId ? ` #${log.targetId}` : ''}`, JSON.stringify(log.details || {})])} />;
+  return <DataTable hideTitle title="Activity Logs Administrasi" description="Perubahan pengaturan dan akses administratif terbaru." columns={['Waktu', 'Pelaku', 'Aksi', 'Target', 'Rincian']} rows={logs.map((log) => [new Date(log.createdAt).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' }), log.actorName, <span title={log.action}>{logAction(log.action)}</span>, `${log.targetType}${log.targetId ? ` #${log.targetId}` : ''}`, logDetails(log.details)])} />;
+}
+
+// The log as sentences: "USER_UPDATED" -> "User updated", {"role":"OUTLET"} -> "role: OUTLET".
+function logAction(action: string) {
+  const text = String(action || '').replace(/_/g, ' ').toLowerCase();
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+function logDetails(details: unknown) {
+  if (!details || typeof details !== 'object') return details ? String(details) : '-';
+  const entries = Object.entries(details as Record<string, unknown>);
+  if (!entries.length) return '-';
+  return entries.map(([key, value]) => `${key}: ${value === null || value === '' ? '-' : Array.isArray(value) && value.every((entry) => typeof entry !== 'object') ? value.join(', ') : typeof value === 'object' ? JSON.stringify(value) : String(value)}`).join(' · ');
 }
 
 function WarehouseMonitor({ data }: { data: any }) {
@@ -569,35 +597,35 @@ function FinanceSecurityPanel({ status, headers, onSaved }: { status: FinanceSec
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [saving, setSaving] = useState(false);
-  const [feedback, setFeedback] = useState('');
+  const [feedback, setFeedback] = useState<Feedback>(null);
   const save = async (event: React.FormEvent) => {
-    event.preventDefault(); setFeedback('');
-    if (password.length < 6) return setFeedback('Password Finance minimal 6 karakter.');
-    if (password !== confirmPassword) return setFeedback('Konfirmasi password tidak cocok.');
+    event.preventDefault(); setFeedback(null);
+    if (password.length < 6) return setFeedback({ error: true, text: 'Password Finance minimal 6 karakter.' });
+    if (password !== confirmPassword) return setFeedback({ error: true, text: 'Konfirmasi password tidak cocok.' });
     setSaving(true);
     try {
       const response = await fetch('/api/admin/finance-security', { method: 'PUT', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify({ password }) });
       const data = await response.json(); if (!response.ok) throw new Error(data.error || 'Gagal menyimpan password Finance.');
-      onSaved(data); setPassword(''); setConfirmPassword(''); setFeedback('Password Finance berhasil disimpan. Semua sesi lama telah dicabut.');
-    } catch (reason) { setFeedback(reason instanceof Error ? reason.message : 'Gagal menyimpan password Finance.'); }
+      onSaved(data); setPassword(''); setConfirmPassword(''); setFeedback({ text: 'Password Finance berhasil disimpan. Semua sesi lama telah dicabut.' });
+    } catch (reason) { setFeedback({ error: true, text: reason instanceof Error ? reason.message : 'Gagal menyimpan password Finance.' }); }
     finally { setSaving(false); }
   };
   const reset = async () => {
     if (!window.confirm('Reset password Finance? Semua akses Finance Warehouse akan langsung dicabut.')) return;
-    setSaving(true); setFeedback('');
+    setSaving(true); setFeedback(null);
     try {
       const response = await fetch('/api/admin/finance-security', { method: 'DELETE', headers });
       const data = await response.json(); if (!response.ok) throw new Error(data.error || 'Gagal mereset password Finance.');
-      onSaved(data); setPassword(''); setConfirmPassword(''); setFeedback('Password Finance berhasil direset. Atur password baru agar Warehouse dapat membuka Finance.');
-    } catch (reason) { setFeedback(reason instanceof Error ? reason.message : 'Gagal mereset password Finance.'); }
+      onSaved(data); setPassword(''); setConfirmPassword(''); setFeedback({ text: 'Password Finance berhasil direset. Atur password baru agar Warehouse dapat membuka Finance.' });
+    } catch (reason) { setFeedback({ error: true, text: reason instanceof Error ? reason.message : 'Gagal mereset password Finance.' }); }
     finally { setSaving(false); }
   };
   return <section className="hd-surface space-y-3 p-3 sm:p-4">
-    <div className="flex flex-wrap items-start justify-between gap-2"><div><h2>Finance Security</h2><p className="mt-0.5 text-[11px] text-[#64748B]">Satu password bersama untuk membuka Dashboard Finance dari akun Warehouse.</p></div><span className={`hd-badge ${status.configured ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-800'}`}>{status.configured ? 'Configured' : 'Not Configured'}</span></div>
+    <div className="flex flex-wrap items-start justify-between gap-2"><div><h2 className="sr-only">Finance Security</h2><p className="text-[11px] text-[#64748B]">Satu password bersama untuk membuka Dashboard Finance dari akun Warehouse.</p></div><span className={`hd-badge ${status.configured ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-800'}`}>{status.configured ? 'Configured' : 'Not Configured'}</span></div>
     <dl className="grid gap-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3 text-xs sm:grid-cols-2"><div><dt className="text-[11px] text-[#64748B]">Terakhir diubah</dt><dd className="mt-0.5 font-medium text-[#1E293B]">{status.updatedAt ? new Date(status.updatedAt).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' }) : 'Belum pernah'}</dd></div><div><dt className="text-[11px] text-[#64748B]">Diubah oleh Admin</dt><dd className="mt-0.5 font-medium text-[#1E293B]">{status.updatedByName || '—'}</dd></div></dl>
     <form onSubmit={save} className="grid gap-2 sm:grid-cols-2"><label className="text-xs font-medium text-[#475569]">{status.configured ? 'Password baru' : 'Password Finance'}<input required minLength={6} autoComplete="new-password" type="password" value={password} onChange={(event) => setPassword(event.target.value)} className="hd-input mt-1" placeholder="Minimal 6 karakter" /></label><label className="text-xs font-medium text-[#475569]">Konfirmasi password<input required minLength={6} autoComplete="new-password" type="password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} className="hd-input mt-1" placeholder="Ulangi password" /></label><div className="flex flex-wrap items-center justify-end gap-2 sm:col-span-2">{status.configured && <button type="button" onClick={() => void reset()} disabled={saving} className="hd-button hd-button--secondary"><RotateCcw size={14} />Reset Password</button>}<button type="submit" disabled={saving || !password || !confirmPassword} className="hd-button hd-button--primary"><Save size={14} />{saving ? 'Menyimpan…' : status.configured ? 'Ubah Password' : 'Set Password'}</button></div></form>
     <p className="text-[11px] text-[#64748B]">Password tidak dapat dilihat kembali. Perubahan akan langsung membatalkan seluruh sesi Finance yang sedang aktif.</p>
-    {feedback && <p role="status" className="text-xs text-[#475569]">{feedback}</p>}
+    <FeedbackLine value={feedback} className="rounded-lg border px-3 py-2" />
   </section>;
 }
 

@@ -77,6 +77,9 @@ export const WarehouseOperationalDashboard: React.FC<{ currentUser: User }> = ({
   const overviewStockValue = useMemo(() => totalStockValue(selectedInventory), [selectedInventory]);
   const outOfStockCount = selectedInventory.filter((item) => Number(item.currentStock || 0) <= 0).length;
 
+  // Nothing was loaded: show no figure rather than a zero that reads as real.
+  const failed = Boolean(error) && data.items.length === 0;
+
   const resetFilters = () => {
     setSelectedItemIds([]);
     setSelectedCategories([]);
@@ -89,9 +92,9 @@ export const WarehouseOperationalDashboard: React.FC<{ currentUser: User }> = ({
 
   return (
     <div className="space-y-4">
-      <header className="flex flex-wrap items-end justify-between gap-2">
+      <header className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h1 className="text-lg sm:text-xl font-bold tracking-tight text-[#1E293B]">Warehouse Overview</h1>
+          <h1 className="sr-only">Warehouse Overview</h1>
           <p className="mt-0.5 text-xs text-[#64748B]">Pantau nilai dan ketersediaan stok gudang.</p>
         </div>
         <Button onClick={() => void loadDashboard()} variant="secondary" className="px-3 py-2">
@@ -100,9 +103,9 @@ export const WarehouseOperationalDashboard: React.FC<{ currentUser: User }> = ({
       </header>
 
       <section aria-label="Ringkasan operasional gudang" className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <KpiCard label="Total Nilai Stok" value={loading ? 'Memuat…' : formatRupiah(overviewStockValue.total)} icon={Wallet} description="Stok saat ini × harga rata-rata, sesuai filter barang/kategori" />
-        <KpiCard label="Total Jenis Barang" value={loading ? 'Memuat…' : selectedInventory.length.toLocaleString('id-ID')} icon={Boxes} description="Barang sesuai filter operasional" />
-        <KpiCard label="Barang Stok Habis" value={loading ? 'Memuat…' : outOfStockCount.toLocaleString('id-ID')} icon={TriangleAlert} tone={outOfStockCount ? 'warning' : 'success'} description="Stok saat ini bernilai nol" />
+        <KpiCard label="Total Nilai Stok" value={loading ? 'Memuat…' : failed ? '-' : formatRupiah(overviewStockValue.total)} icon={Wallet} description="Stok saat ini × harga rata-rata, sesuai filter barang/kategori" />
+        <KpiCard label="Total Jenis Barang" value={loading ? 'Memuat…' : failed ? '-' : selectedInventory.length.toLocaleString('id-ID')} icon={Boxes} description="Barang sesuai filter operasional" />
+        <KpiCard label="Barang Stok Habis" value={loading ? 'Memuat…' : failed ? '-' : outOfStockCount.toLocaleString('id-ID')} icon={TriangleAlert} tone={failed ? 'neutral' : outOfStockCount ? 'warning' : 'success'} description="Stok saat ini bernilai nol" />
       </section>
 
       <Toolbar aria-label="Filter dashboard" className="hd-filter-toolbar">
@@ -112,8 +115,8 @@ export const WarehouseOperationalDashboard: React.FC<{ currentUser: User }> = ({
         <label className="text-[11px] font-semibold text-[#64748B]">Sampai tanggal
           <span className="mt-1 flex items-center gap-1.5 rounded-lg border border-[#E2E8F0] px-2 py-1.5 text-[#1E293B]"><CalendarDays className="h-3.5 w-3.5 text-[#64748B]" /><input aria-label="Sampai tanggal" type="date" value={draftEndDate} onChange={(e) => setDraftEndDate(e.target.value)} className="w-[126px] bg-transparent text-xs outline-none" /></span>
         </label>
-        <details className="relative">
-          <summary className="flex min-h-[34px] cursor-pointer list-none items-center gap-2 rounded-lg border border-[#E2E8F0] px-3 text-xs font-semibold text-[#334155]">Barang ({selectedItemIds.length || 'Semua'}) <ChevronDown className="h-3.5 w-3.5" /></summary>
+        <details data-menu className="relative">
+          <summary className="flex min-h-[44px] sm:min-h-[34px] cursor-pointer list-none items-center gap-2 rounded-lg border border-[#E2E8F0] px-3 text-xs font-semibold text-[#334155]">Barang ({selectedItemIds.length || 'Semua'}) <ChevronDown className="h-3.5 w-3.5" /></summary>
           <div className="absolute left-0 top-10 z-20 max-h-64 w-64 overflow-auto rounded-xl border border-[#E2E8F0] bg-white p-2 shadow-lg">
             {data.items.map((item) => <label key={item.id} className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-xs hover:bg-slate-50">
               <input type="checkbox" checked={selectedItemIds.includes(item.id)} onChange={() => setSelectedItemIds((current) => current.includes(item.id) ? current.filter((id) => id !== item.id) : [...current, item.id])} />
@@ -121,8 +124,8 @@ export const WarehouseOperationalDashboard: React.FC<{ currentUser: User }> = ({
             </label>)}
           </div>
         </details>
-        <details className="relative">
-          <summary className="flex min-h-[34px] cursor-pointer list-none items-center gap-2 rounded-lg border border-[#E2E8F0] px-3 text-xs font-semibold text-[#334155]">Kategori ({selectedCategories.length || 'Semua'}) <ChevronDown className="h-3.5 w-3.5" /></summary>
+        <details data-menu className="relative">
+          <summary className="flex min-h-[44px] sm:min-h-[34px] cursor-pointer list-none items-center gap-2 rounded-lg border border-[#E2E8F0] px-3 text-xs font-semibold text-[#334155]">Kategori ({selectedCategories.length || 'Semua'}) <ChevronDown className="h-3.5 w-3.5" /></summary>
           <div className="absolute left-0 top-10 z-20 w-52 rounded-xl border border-[#E2E8F0] bg-white p-2 shadow-lg">
             {CATEGORIES.map((category) => <label key={category} className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-xs hover:bg-slate-50">
               <input type="checkbox" checked={selectedCategories.includes(category)} onChange={() => setSelectedCategories((current) => current.includes(category) ? current.filter((value) => value !== category) : [...current, category])} />
@@ -130,8 +133,8 @@ export const WarehouseOperationalDashboard: React.FC<{ currentUser: User }> = ({
             </label>)}
           </div>
         </details>
-        <button onClick={() => { setStartDate(draftStartDate); setEndDate(draftEndDate); void loadDashboard(draftStartDate, draftEndDate); }} className="min-h-[34px] rounded-lg bg-[#F0002B] px-3 text-xs font-bold text-white hover:bg-[#D80027]">Terapkan</button>
-        <button onClick={resetFilters} className="min-h-[34px] rounded-lg px-2 text-xs font-semibold text-[#64748B] hover:bg-slate-50">Reset</button>
+        <Button variant="primary" onClick={() => { setStartDate(draftStartDate); setEndDate(draftEndDate); void loadDashboard(draftStartDate, draftEndDate); }}>Terapkan</Button>
+        <Button variant="ghost" onClick={resetFilters}>Reset</Button>
       </Toolbar>
 
       {error && <StateMessage kind="error">{error}</StateMessage>}
@@ -143,24 +146,24 @@ export const WarehouseOperationalDashboard: React.FC<{ currentUser: User }> = ({
             <p className="mt-0.5 text-[11px] text-[#64748B]">Status ketersediaan diperbarui mengikuti stok Inventory.</p>
           </div>
           <label className="relative w-full sm:w-64">
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#94A3B8]" aria-hidden="true" />
-            <Input aria-label="Cari nama atau kode barang" placeholder="Cari nama atau kode barang" value={stockSearch} onChange={(event) => setStockSearch(event.target.value)} className="!min-h-[34px] !pl-8 !text-xs" />
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#64748B]" aria-hidden="true" />
+            <Input aria-label="Cari nama atau kode barang" placeholder="Cari nama atau kode barang" value={stockSearch} onChange={(event) => setStockSearch(event.target.value)} className="!min-h-[44px] sm:!min-h-[34px] !pl-8 !text-xs" />
           </label>
           <div className="text-right text-[11px] text-[#64748B]">
-            <span>{loading ? 'Memuat…' : `${filteredItems.length} barang`}</span>
-            {!loading && <>
+            <span>{loading ? 'Memuat…' : failed ? 'Tidak dimuat' : `${filteredItems.length} barang`}</span>
+            {!loading && !failed && <>
               <span aria-hidden="true"> · </span>
               <span>Total Nilai Stok{stockSearch.trim() ? ' (hasil pencarian)' : ''}: <strong className="tabular-nums text-[#1E293B]">{formatRupiah(stockValue.total)}</strong></span>
-              {stockValue.unpriced > 0 && <span className="block text-[10px] text-[#94A3B8]">{stockValue.unpriced} barang belum punya harga, tidak dihitung</span>}
+              {stockValue.unpriced > 0 && <span className="block text-[11px] text-[#64748B]">{stockValue.unpriced} barang belum punya harga, tidak dihitung</span>}
             </>}
           </div>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[860px] text-left text-xs">
-            <thead className="bg-[#F8FAFC] text-[10px] uppercase tracking-wide text-[#64748B]"><tr>
+            <thead className="bg-[#F8FAFC] text-[11px] text-[#64748B]"><tr>
               <th className="px-4 py-2.5 font-bold">Kode Barang</th><th className="px-4 py-2.5 font-bold">Nama Barang</th><th className="px-4 py-2.5 font-bold">Kategori</th><th className="px-4 py-2.5 text-right font-bold">Satuan</th><th className="px-4 py-2.5 text-right font-bold">Stok Saat Ini</th><th className="px-4 py-2.5 text-right font-bold" title="Harga beli rata-rata bergerak per satuan">Harga Rata-rata</th>
               <th className="px-4 py-2.5 text-right font-bold" aria-sort={valueSort === 'desc' ? 'descending' : valueSort === 'asc' ? 'ascending' : 'none'}>
-                <button type="button" onClick={() => setValueSort(nextValueSort)} className="inline-flex items-center gap-1 uppercase hover:text-[#1E293B]"
+                <button type="button" onClick={() => setValueSort(nextValueSort)} className="inline-flex items-center gap-1 hover:text-[#1E293B]"
                   title={valueSort === 'desc' ? 'Urut: tertinggi dulu' : valueSort === 'asc' ? 'Urut: terendah dulu' : 'Urutkan nilai stok'}>
                   Nilai Stok <SortIcon className="h-3 w-3" aria-hidden="true" />
                 </button>
@@ -175,7 +178,7 @@ export const WarehouseOperationalDashboard: React.FC<{ currentUser: User }> = ({
                 <td className="whitespace-nowrap px-4 py-2.5 text-right tabular-nums">{item.avgCost == null ? <Unpriced /> : formatRupiah(item.avgCost)}</td>
                 <td className="whitespace-nowrap px-4 py-2.5 text-right font-semibold tabular-nums text-[#1E293B]">{item.stockValue == null ? <Unpriced /> : formatRupiah(item.stockValue)}</td>
               </tr>;})}
-              {!loading && filteredItems.length === 0 && <tr><td colSpan={7}><StateMessage>{stockSearch ? 'Tidak ada barang yang cocok dengan pencarian.' : 'Tidak ada barang untuk filter ini.'}</StateMessage></td></tr>}
+              {!loading && !failed && filteredItems.length === 0 && <tr><td colSpan={7}><StateMessage>{stockSearch ? 'Tidak ada barang yang cocok dengan pencarian.' : 'Tidak ada barang untuk filter ini.'}</StateMessage></td></tr>}
             </tbody>
             {!loading && filteredItems.length > 0 && <tfoot className="border-t-2 border-[#E2E8F0] bg-[#F8FAFC] text-[#1E293B]"><tr>
               <th scope="row" colSpan={6} className="px-4 py-2.5 text-right text-[11px] font-bold">Total Nilai Stok ({filteredItems.length - stockValue.unpriced} barang)</th>
@@ -190,5 +193,5 @@ export const WarehouseOperationalDashboard: React.FC<{ currentUser: User }> = ({
 
 // "-" for an item never bought: there is no price yet, which is not Rp 0.
 function Unpriced() {
-  return <span title={UNPRICED_LABEL} aria-label={UNPRICED_LABEL} className="cursor-help text-[#94A3B8]">-</span>;
+  return <span title={UNPRICED_LABEL} aria-label={UNPRICED_LABEL} className="cursor-help text-[#64748B]">-</span>;
 }

@@ -5,10 +5,10 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { buildReport } from '../../backend/src/finance/FinanceReportService.ts';
 import type { Fact } from '../../backend/src/finance/domain.ts';
 import { createFinanceClient, FinanceApiError, validateReport } from '../src/finance/api.ts';
-import { DetailView, MetricTable, MissingInputs, UnitTable, Issues, parsePercent, shareOf } from '../src/finance/components.tsx';
+import { DataNotice, DetailView, MetricTable, Modal, Status, UnitTable, parsePercent, shareOf } from '../src/finance/components.tsx';
 import { EntryManager, draftProblem, toEntryRow, type EntryGateway } from '../src/finance/EntryManager.tsx';
 import { AccountSettings, OutletDisplaySettings, accountOptions } from '../src/finance/FinanceSettings.tsx';
-import { COMMERCIAL, DC, PL, PROFIT_LOSS, formatMoney, reportCsv, valueText, type Accounts, type Filter } from '../src/finance/model.ts';
+import { COMMERCIAL, DC, PL, PROFIT_LOSS, dateText, formatMoney, periodText, reportCsv, runText, valueText, type Accounts, type Filter } from '../src/finance/model.ts';
 import { FinanceReportDocument, UNITS_PER_TABLE, chunk } from '../src/finance/PrintableFinanceReport.tsx';
 
 // The Finance pages show what the backend computed (FinanceReportService):
@@ -77,12 +77,12 @@ test('Partial shows the known sum; Missing shows Rp0 with its status, never a da
     coverage: [{ unit: cisalak, metrics: ['SI', 'SH', 'LC'], status: 'Missing', reason: 'Cisalak: laporan harian HD Outlet belum masuk.' }] });
   const html = renderToStaticMarkup(<MetricTable keys={['SI']} report={{ ...r, hdOutlet: { enabled: true, lastSync: null } }} onDetail={() => {}} />);
   assert.ok(html.includes('fn-status--missing')); assert.ok(html.includes('Data missing')); assert.ok(html.includes('Rp0'));
-  assert.ok(renderToStaticMarkup(<Issues report={{ ...r, hdOutlet: { enabled: true, lastSync: null } }} />).includes('Sinkron HD Outlet terakhir gagal'));
+  assert.ok(renderToStaticMarkup(<DataNotice report={{ ...r, hdOutlet: { enabled: true, lastSync: null } }} />).includes('Sinkron HD Outlet terakhir gagal'));
 });
 
 test('costs nothing was entered for are named per unit', () => {
   const r = buildReport(filter, { outlets: [{ id: 3, code: 'CSL', name: 'Cisalak', isActive: true }], facts: [fact('4', 'UC', 'UC01', '300000.000000', 'Finance manual')], coverage: [], issues: [] });
-  const html = renderToStaticMarkup(<MissingInputs report={{ ...r, hdOutlet: undefined }} keys={DC} />);
+  const html = renderToStaticMarkup(<DataNotice report={{ ...r, hdOutlet: undefined }} keys={DC} />);
   assert.ok(html.includes('Cisalak')); assert.ok(html.includes('LC Labour Cost')); assert.ok(!html.includes('UC Utility Cost'), 'Listrik was entered');
 });
 
@@ -213,12 +213,32 @@ test('per-unit total: a component without data shows Rp0, not Missing; the dashb
     facts: [fact('1', 'SI', 'SI', '891500.000000', 'HD Outlet API')],
     coverage: [{ unit: cisalak, metrics: ['SI'], status: 'Missing', reason: 'Cisalak: laporan hari ini belum masuk.' }] });
   const summed = renderToStaticMarkup(<UnitTable report={{ ...partly, hdOutlet: { enabled: true, lastSync: null } }} keys={['SI']} onDetail={() => {}} total />);
-  assert.equal((summed.match(/Rp891\.500/g) ?? []).length, 2, 'Cisalak and the total show what is already in');
+  assert.equal((summed.match(/<span>Rp891\.500<\/span>/g) ?? []).length, 2, 'Cisalak and the total show what is already in');
   assert.ok(!summed.includes('fn-status--missing'));
   const complete = renderToStaticMarkup(<UnitTable report={{ ...buildReport(filter, { outlets: [{ id: 3, code: 'CSL', name: 'Cisalak', isActive: true }], issues: [], coverage: [], facts: [fact('1', 'SI', 'SI', '1000.000000', 'HD Outlet API')] }), hdOutlet: { enabled: true, lastSync: null } }} keys={['SI']} onDetail={() => {}} total />);
-  assert.match(complete, /aria-label="SI Cisalak"><span>Rp1\.000<\/span><\/button>/, 'complete data has no mark');
+  assert.match(complete, /aria-label="SI Cisalak: Rp1\.000"><span>Rp1\.000<\/span><\/button>/, 'complete data has no mark');
   assert.deepEqual(['30', '30%', '12,5', ' 100 ', '', 'abc', '101', '-5'].map(parsePercent), [30, 30, 12.5, 100, null, null, null, null]);
   assert.equal(shareOf('1000000.000000', 30), '300000.000000');
   assert.equal(shareOf('1000000.000000', 70), '700000.000000');
   assert.equal(shareOf('-200000.000000', 30), '-60000.000000', 'a loss is split too');
+});
+
+test('periods, statuses and sync results are said in plain words', () => {
+  assert.equal(dateText('2026-12-01'), '1 Des 2026');
+  assert.equal(periodText({ startDate: '2026-12-01', endDate: '2026-12-26' }), '1 Des 2026 – 26 Des 2026');
+  assert.equal(periodText({ startDate: '2026-12-01', endDate: '2026-12-01' }), '1 Des 2026');
+  assert.deepEqual(['success', 'partial', 'failed'].map(runText), ['Berhasil', 'Sebagian', 'Gagal']);
+  assert.ok(renderToStaticMarkup(<Status value="Available" />).includes('Lengkap'));
+  assert.ok(renderToStaticMarkup(<Status value="Partial" />).includes('Sebagian'));
+  assert.ok(renderToStaticMarkup(<Status value="Available" label="Aktif" />).includes('Aktif'));
+});
+
+test('a complete report shows no notice about missing data', () => {
+  const r = { ...report(), complete: true, issues: [], coverage: [], hdOutlet: undefined };
+  assert.equal(renderToStaticMarkup(<DataNotice report={r as any} />), '');
+});
+
+test('a window that is saving cannot be closed', () => {
+  const html = renderToStaticMarkup(<Modal title="Hapus?" busy onClose={() => {}}>isi</Modal>);
+  assert.match(html, /<button[^>]*disabled=""[^>]*aria-label="Tutup"|<button[^>]*aria-label="Tutup"[^>]*disabled=""/);
 });

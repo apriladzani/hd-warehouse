@@ -68,6 +68,18 @@ export const Navbar: React.FC<NavbarProps> = ({ currentUser, activeNav, onNaviga
     };
   }, [drawerOpen]);
 
+  // Filter dropdowns (<details data-menu>) close on a click elsewhere or Escape.
+  useEffect(() => {
+    const closeMenus = (keep: Node | null) => document.querySelectorAll<HTMLDetailsElement>('details[data-menu][open]').forEach((menu) => {
+      if (!keep || !menu.contains(keep)) menu.open = false;
+    });
+    const onPointerDown = (event: PointerEvent) => closeMenus(event.target as Node);
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') closeMenus(null); };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => { document.removeEventListener('pointerdown', onPointerDown); document.removeEventListener('keydown', onKeyDown); };
+  }, []);
+
   const navigate = (tab: string) => {
     onNavigate(tab);
     setDrawerOpen(false);

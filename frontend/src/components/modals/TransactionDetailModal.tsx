@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useEscape } from '../common/UI.tsx';
 import { X, Calendar, User, Building2, CreditCard, Printer } from 'lucide-react';
 import { StatusBadge } from '../common/StatusBadge.tsx';
 import { cancellationSummary } from '../../lib/requestCancel.ts';
@@ -19,6 +20,8 @@ export const TransactionDetailModal: React.FC<TransactionDetailModalProps> = ({
   data,
 }) => {
   const [showPrintA4, setShowPrintA4] = useState(false);
+
+  useEscape(isOpen && !showPrintA4, onClose);
 
   if (!isOpen || !data) return null;
 
@@ -43,7 +46,7 @@ export const TransactionDetailModal: React.FC<TransactionDetailModalProps> = ({
                   status={isIncoming ? 'Incoming' : data.status || 'Pending'}
                 />
               </div>
-              <p className="text-[10px] sm:text-xs text-[#64748B] mt-0.5">
+              <p className="text-[11px] sm:text-xs text-[#64748B] mt-0.5">
                 {isIncoming ? 'Detail Transaksi Barang Masuk' : 'Detail Transaksi Permintaan Barang'}
               </p>
             </div>
@@ -51,7 +54,7 @@ export const TransactionDetailModal: React.FC<TransactionDetailModalProps> = ({
               {!isCancelled && <button
                 id="btn-print-a4-modal-header"
                 onClick={() => setShowPrintA4(true)}
-                className="inline-flex items-center space-x-1 px-2.5 py-1.5 sm:px-3 sm:py-1.5 bg-[#F0002B] hover:bg-[#D80027] text-white text-[10px] sm:text-xs font-bold rounded-[8px] sm:rounded-xl  transition-all"
+                className="inline-flex items-center space-x-1 px-2.5 py-1.5 sm:px-3 sm:py-1.5 bg-[#F0002B] hover:bg-[#D80027] text-white text-[11px] sm:text-xs font-bold rounded-[8px] sm:rounded-xl  transition-all"
                 title="Cetak format kertas A4"
               >
                 <Printer className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
@@ -59,8 +62,8 @@ export const TransactionDetailModal: React.FC<TransactionDetailModalProps> = ({
               </button>}
               <button
                 id="close-transaction-modal"
-                onClick={onClose}
-                className="p-1 sm:p-2 text-[#64748B] hover:text-[#1E293B] rounded-full hover:bg-[#F8FAFC] transition-colors"
+                onClick={onClose} aria-label="Tutup"
+                className="inline-flex items-center justify-center max-sm:min-h-[44px] max-sm:min-w-[44px] p-1 sm:p-2 text-[#64748B] hover:text-[#1E293B] rounded-full hover:bg-[#F8FAFC] transition-colors"
               >
                 <X className="w-4 h-4 sm:w-5 sm:h-5" />
               </button>
@@ -78,7 +81,7 @@ export const TransactionDetailModal: React.FC<TransactionDetailModalProps> = ({
           )}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-4 p-2.5 sm:p-4 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0]">
             <div>
-              <span className="text-[10px] sm:text-[11px] text-[#64748B] block uppercase tracking-wider font-semibold">
+              <span className="text-[11px] sm:text-[11px] text-[#64748B] block font-semibold">
                 Tanggal
               </span>
               <div className="flex items-center space-x-1 sm:space-x-1.5 mt-0.5 sm:mt-1 text-[11px] sm:text-sm font-medium text-[#1E293B]">
@@ -88,7 +91,7 @@ export const TransactionDetailModal: React.FC<TransactionDetailModalProps> = ({
             </div>
 
             <div>
-              <span className="text-[10px] sm:text-[11px] text-[#64748B] block uppercase tracking-wider font-semibold">
+              <span className="text-[11px] sm:text-[11px] text-[#64748B] block font-semibold">
                 {isIncoming ? 'Vendor' : 'Pemohon'}
               </span>
               <div className="flex items-center space-x-1 sm:space-x-1.5 mt-0.5 sm:mt-1 text-[11px] sm:text-sm font-medium text-[#1E293B]">
@@ -107,7 +110,7 @@ export const TransactionDetailModal: React.FC<TransactionDetailModalProps> = ({
             </div>
 
             <div>
-              <span className="text-[10px] sm:text-[11px] text-[#64748B] block uppercase tracking-wider font-semibold">
+              <span className="text-[11px] sm:text-[11px] text-[#64748B] block font-semibold">
                 Pembayaran
               </span>
               <div className="flex items-center space-x-1 sm:space-x-1.5 mt-0.5 sm:mt-1 text-[11px] sm:text-sm font-medium text-[#1E293B]">
@@ -117,7 +120,7 @@ export const TransactionDetailModal: React.FC<TransactionDetailModalProps> = ({
             </div>
 
             <div>
-              <span className="text-[10px] sm:text-[11px] text-[#64748B] block uppercase tracking-wider font-semibold">
+              <span className="text-[11px] sm:text-[11px] text-[#64748B] block font-semibold">
                 Total Nominal
               </span>
               <span className="mt-0.5 sm:mt-1 text-xs sm:text-sm font-bold text-[#F0002B] block truncate">
@@ -133,7 +136,7 @@ export const TransactionDetailModal: React.FC<TransactionDetailModalProps> = ({
             </h4>
 
             <div className="border border-[#E2E8F0] rounded-xl overflow-hidden overflow-x-auto">
-              <table className="w-full text-left border-collapse text-[10px] sm:text-xs min-w-[280px]">
+              <table className="w-full text-left border-collapse text-[11px] sm:text-xs min-w-[280px]">
                 <thead>
                   <tr className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[#64748B] font-semibold">
                     <th className="py-2 px-2.5 sm:py-3 sm:px-4">Nama Barang &amp; Vendor</th>
@@ -142,7 +145,7 @@ export const TransactionDetailModal: React.FC<TransactionDetailModalProps> = ({
                         <th className="py-2 px-2 sm:py-3 sm:px-4 text-center">Qty</th>
                         <th className="py-2 px-2 sm:py-3 sm:px-4 text-right">Harga Beli / Item</th>
                         <th className="py-2 px-2.5 sm:py-3 sm:px-4 text-right">Subtotal</th>
-                        <th className="py-2 px-2.5 sm:py-3 sm:px-4 text-right text-[#1B9357]">
+                        <th className="py-2 px-2.5 sm:py-3 sm:px-4 text-right text-[#15803D]">
                           Rata-Rata Setelah Transaksi
                         </th>
                       </>
@@ -165,7 +168,7 @@ export const TransactionDetailModal: React.FC<TransactionDetailModalProps> = ({
                           <tr key={idx} className="hover:bg-[#F8FAFC]/60">
                             <td className="py-2.5 px-2.5 sm:py-3 sm:px-4">
                               <div className="font-semibold text-[#1E293B]">{it.itemName}</div>
-                              <div className="text-[10px] text-[#64748B]">
+                              <div className="text-[11px] text-[#64748B]">
                                 Vendor:{' '}
                                 <span className="font-medium text-[#1E293B]">
                                   {it.vendorName || data.vendorName || '-'}
@@ -181,7 +184,7 @@ export const TransactionDetailModal: React.FC<TransactionDetailModalProps> = ({
                             <td className="py-2.5 px-2.5 sm:py-3 sm:px-4 text-right font-mono font-semibold text-[#1E293B]">
                               {formatRupiah(it.subtotal || it.quantity * it.price)}
                             </td>
-                            <td className="py-2.5 px-2.5 sm:py-3 sm:px-4 text-right font-mono font-bold text-[#1B9357] bg-emerald-50/40">
+                            <td className="py-2.5 px-2.5 sm:py-3 sm:px-4 text-right font-mono font-bold text-[#15803D] bg-emerald-50/40">
                               {it.avgCostAfter && it.avgCostAfter > 0
                                 ? `${formatRupiah(it.avgCostAfter)}/item`
                                 : formatRupiah(it.price)}
@@ -203,7 +206,7 @@ export const TransactionDetailModal: React.FC<TransactionDetailModalProps> = ({
                           <td className="py-2 px-2 sm:py-3 sm:px-4 text-center text-[#1E293B]">
                             {it.requestedQuantity} pcs
                           </td>
-                          <td className="py-2 px-2 sm:py-3 sm:px-4 text-center font-medium text-[#1B9357]">
+                          <td className="py-2 px-2 sm:py-3 sm:px-4 text-center font-medium text-[#15803D]">
                             {it.approvedQuantity || 0} pcs
                           </td>
                           <td className="py-2 px-2 sm:py-3 sm:px-4 text-right text-[#64748B]">
@@ -236,7 +239,7 @@ export const TransactionDetailModal: React.FC<TransactionDetailModalProps> = ({
           {!isCancelled ? <button
             id="btn-print-a4-modal-footer"
             onClick={() => setShowPrintA4(true)}
-            className="inline-flex items-center space-x-1 sm:space-x-1.5 px-3 py-1.5 sm:px-4 sm:py-2 bg-[#F0002B] hover:bg-[#D80027] text-white font-bold text-[10px] sm:text-xs rounded-[8px] sm:rounded-xl  transition-all cursor-pointer"
+            className="inline-flex items-center space-x-1 sm:space-x-1.5 px-3 py-1.5 sm:px-4 sm:py-2 bg-[#F0002B] hover:bg-[#D80027] text-white font-bold text-[11px] sm:text-xs rounded-[8px] sm:rounded-xl  transition-all cursor-pointer"
           >
             <Printer className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
             <span>Cetak Dokumen A4</span>
@@ -244,7 +247,7 @@ export const TransactionDetailModal: React.FC<TransactionDetailModalProps> = ({
 
           <button
             onClick={onClose}
-            className="px-3.5 py-1.5 sm:px-5 sm:py-2 bg-white hover:bg-gray-50 text-[#1E293B] font-medium text-[10px] sm:text-xs rounded-[8px] sm:rounded-xl border border-[#E2E8F0] transition-colors"
+            className="px-3.5 py-1.5 sm:px-5 sm:py-2 bg-white hover:bg-gray-50 text-[#1E293B] font-medium text-[11px] sm:text-xs rounded-[8px] sm:rounded-xl border border-[#E2E8F0] transition-colors"
           >
             Tutup
           </button>

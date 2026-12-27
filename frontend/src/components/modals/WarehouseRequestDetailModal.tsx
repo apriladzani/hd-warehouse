@@ -15,6 +15,7 @@ import { formatDateIndo, formatRupiah } from '../../lib/format.ts';
 import { PrintableTransactionA4 } from './PrintableTransactionA4.tsx';
 import { PrintableReceipt } from './PrintableReceipt.tsx';
 import { PrintMenu, type PrintFormat } from '../common/PrintMenu.tsx';
+import { useEscape } from '../common/UI.tsx';
 import { buildApprovedRequestPrintData, canPrintApprovedRequest } from '../../lib/requestPrint.ts';
 import { cancellationSummary } from '../../lib/requestCancel.ts';
 
@@ -160,6 +161,8 @@ export const WarehouseRequestDetailModal: React.FC<WarehouseRequestDetailModalPr
     }
   };
 
+  useEscape(isOpen && !printFormat, onClose);
+
   if (!isOpen || !requestId) return null;
 
   const pendingItems = request?.items?.filter((it: any) => it.status === 'Pending') || [];
@@ -188,13 +191,14 @@ export const WarehouseRequestDetailModal: React.FC<WarehouseRequestDetailModalPr
               </span>
               {request && <StatusBadge status={request.status} />}
             </div>
-            <p className="text-[10px] sm:text-xs text-[#64748B] mt-0.5">
+            <p className="text-[11px] sm:text-xs text-[#64748B] mt-0.5">
               Review &amp; Persetujuan Barang Gudang
             </p>
           </div>
           <button
             onClick={onClose}
-            className="p-1 sm:p-1.5 text-[#64748B] hover:text-[#1E293B] rounded-full hover:bg-[#F8FAFC]"
+            aria-label="Tutup detail request"
+            className="max-sm:-m-2 p-3 sm:p-1.5 text-[#64748B] hover:text-[#1E293B] rounded-full hover:bg-[#F8FAFC]"
           >
             <X className="w-4 h-4 sm:w-5 sm:h-5" />
           </button>
@@ -210,14 +214,14 @@ export const WarehouseRequestDetailModal: React.FC<WarehouseRequestDetailModalPr
         {/* Content */}
         <div className="p-3 sm:p-6 overflow-y-auto space-y-3 sm:space-y-5">
           {error && (
-            <div className="p-2.5 sm:p-3 bg-[#FDE8EC] border border-[#F8B6C2] rounded-[12px] sm:rounded-xl text-[10px] sm:text-xs font-semibold text-[#F0002B] flex items-center space-x-2">
+            <div className="p-2.5 sm:p-3 bg-[#FDE8EC] border border-[#F8B6C2] rounded-[12px] sm:rounded-xl text-[11px] sm:text-xs font-semibold text-[#F0002B] flex items-center space-x-2">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{error}</span>
             </div>
           )}
 
           {successMsg && (
-            <div className="p-2.5 sm:p-3 bg-[#EAF8F1] border border-[#A7E4C4] rounded-[12px] sm:rounded-xl text-[10px] sm:text-xs font-semibold text-[#1B9357] flex items-center space-x-2">
+            <div className="p-2.5 sm:p-3 bg-[#EAF8F1] border border-[#A7E4C4] rounded-[12px] sm:rounded-xl text-[11px] sm:text-xs font-semibold text-[#15803D] flex items-center space-x-2">
               <CheckCircle2 className="w-4 h-4 shrink-0" />
               <span>{successMsg}</span>
             </div>
@@ -227,7 +231,7 @@ export const WarehouseRequestDetailModal: React.FC<WarehouseRequestDetailModalPr
           {request && (
             <div className="grid grid-cols-3 gap-1.5 sm:gap-3 p-2.5 sm:p-4 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-xs">
               <div>
-                <span className="text-[#64748B] block font-semibold uppercase text-[10px] sm:text-[10px]">
+                <span className="text-[#64748B] block font-semibold text-[11px] sm:text-[11px]">
                   Kode
                 </span>
                 <span className="font-bold text-[#1E293B] text-xs sm:text-sm mt-0.5 block truncate">
@@ -235,7 +239,7 @@ export const WarehouseRequestDetailModal: React.FC<WarehouseRequestDetailModalPr
                 </span>
               </div>
               <div>
-                <span className="text-[#64748B] block font-semibold uppercase text-[10px] sm:text-[10px]">
+                <span className="text-[#64748B] block font-semibold text-[11px] sm:text-[11px]">
                   Pemohon
                 </span>
                 <span className="font-bold text-[#1E293B] text-xs sm:text-sm mt-0.5 block truncate">
@@ -243,7 +247,7 @@ export const WarehouseRequestDetailModal: React.FC<WarehouseRequestDetailModalPr
                 </span>
               </div>
               <div>
-                <span className="text-[#64748B] block font-semibold uppercase text-[10px] sm:text-[10px]">
+                <span className="text-[#64748B] block font-semibold text-[11px] sm:text-[11px]">
                   Tanggal
                 </span>
                 <span className="font-bold text-[#1E293B] text-xs sm:text-sm mt-0.5 block truncate">
@@ -273,11 +277,11 @@ export const WarehouseRequestDetailModal: React.FC<WarehouseRequestDetailModalPr
           {hasPending && (
             <div className="p-3 sm:p-4 rounded-xl bg-[#EAF8F1] border border-[#A7E4C4] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
               <div>
-                <span className="font-bold text-xs sm:text-sm text-[#1B9357] flex items-center space-x-1.5">
-                  <CheckCheck className="w-4 h-4 text-[#1B9357]" />
+                <span className="font-bold text-xs sm:text-sm text-[#15803D] flex items-center space-x-1.5">
+                  <CheckCheck className="w-4 h-4 text-[#15803D]" />
                   <span>Persetujuan Sekaligus</span>
                 </span>
-                <p className="text-[10px] sm:text-xs text-[#2D6A4F] mt-0.5">
+                <p className="text-[11px] sm:text-xs text-[#2D6A4F] mt-0.5">
                   <strong>{pendingItems.length} barang</strong> masih pending. Approve Semua menyetujui semuanya dengan jumlah penuh sesuai request; barang yang sudah disetujui atau ditolak tidak berubah.
                 </p>
               </div>
@@ -287,7 +291,7 @@ export const WarehouseRequestDetailModal: React.FC<WarehouseRequestDetailModalPr
                 type="button"
                 onClick={handleApproveAll}
                 disabled={batchLoading}
-                className="px-4 py-2 sm:px-5 sm:py-2.5 bg-[#20B26B] hover:bg-[#1b9a5c] text-white text-xs font-bold rounded-[12px] sm:rounded-xl  flex items-center justify-center space-x-1.5 transition-all shrink-0 disabled:opacity-50"
+                className="px-4 py-2 sm:px-5 sm:py-2.5 bg-[#15803D] hover:bg-[#166534] text-white text-xs font-bold rounded-[12px] sm:rounded-xl  flex items-center justify-center space-x-1.5 transition-all shrink-0 disabled:opacity-50"
               >
                 <Check className="w-4 h-4" />
                 <span>
@@ -302,10 +306,10 @@ export const WarehouseRequestDetailModal: React.FC<WarehouseRequestDetailModalPr
           {/* Items Approval List (Per item) */}
           <div className="space-y-2 sm:space-y-3">
             <div className="flex items-center justify-between">
-              <h4 className="text-[10px] sm:text-xs font-bold text-[#64748B] uppercase tracking-wider">
+              <h4 className="text-[11px] sm:text-xs font-bold text-[#64748B]">
                 Daftar Barang &amp; Keputusan Stok
               </h4>
-              <span className="text-[10px] sm:text-xs text-[#64748B]">
+              <span className="text-[11px] sm:text-xs text-[#64748B]">
                 Total: {request?.items?.length || 0} Barang
               </span>
             </div>
@@ -334,7 +338,7 @@ export const WarehouseRequestDetailModal: React.FC<WarehouseRequestDetailModalPr
                         <h4 className="font-bold text-xs sm:text-sm text-[#1E293B]">
                           {item.itemName}
                         </h4>
-                        <div className="flex flex-wrap items-center gap-x-2 text-[10px] sm:text-xs text-[#64748B] mt-0.5">
+                        <div className="flex flex-wrap items-center gap-x-2 text-[11px] sm:text-xs text-[#64748B] mt-0.5">
                           <span>
                             Request: <strong className="text-[#1E293B]">{item.requestedQuantity} pcs</strong>
                           </span>
@@ -363,7 +367,7 @@ export const WarehouseRequestDetailModal: React.FC<WarehouseRequestDetailModalPr
 
                     {/* Alert jika stok tidak mencukupi */}
                     {isItemPending && isOutOfStock && (
-                      <div className="flex items-center space-x-1.5 text-[10px] sm:text-[11px] text-[#B27B00] bg-[#FFF8E6] px-2.5 py-1 rounded-[10px] border border-[#FFE699]">
+                      <div className="flex items-center space-x-1.5 text-[11px] sm:text-[11px] text-[#B27B00] bg-[#FFF8E6] px-2.5 py-1 rounded-[10px] border border-[#FFE699]">
                         <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                         <span>
                           Stok gudang ({item.currentStock ?? 0} pcs) kurang dari jumlah disetujui ({currentQty} pcs)! Anda dapat menurunkan kuantitas ke jumlah stok yang tersedia.
@@ -418,11 +422,11 @@ export const WarehouseRequestDetailModal: React.FC<WarehouseRequestDetailModalPr
                               <Plus className="w-3.5 h-3.5 text-[#F0002B]" />
                             </button>
                           </div>
-                          <span className="text-[10px] text-[#64748B]">
+                          <span className="text-[11px] text-[#64748B]">
                             pcs (dari {item.requestedQuantity} pcs)
                           </span>
                           {isPartial && (
-                            <span className="text-[10px] font-bold text-[#2563EB] bg-[#EFF6FF] px-2 py-0.5 rounded-full border border-[#BFDBFE]">
+                            <span className="text-[11px] font-bold text-[#2563EB] bg-[#EFF6FF] px-2 py-0.5 rounded-full border border-[#BFDBFE]">
                               Parsial ({currentQty}/{item.requestedQuantity} pcs)
                             </span>
                           )}
@@ -435,9 +439,9 @@ export const WarehouseRequestDetailModal: React.FC<WarehouseRequestDetailModalPr
                             type="button"
                             onClick={() => handleDecision(item.id, 'Reject')}
                             disabled={isItemLoading}
-                            className="px-2.5 py-1.5 sm:px-3.5 sm:py-1.5 rounded-[8px] sm:rounded-xl text-[10px] sm:text-xs font-semibold border transition-colors bg-white hover:bg-[#FDE8EC] text-[#F0002B] border-[#F8B6C2] disabled:opacity-40"
+                            className="px-2.5 py-1.5 sm:px-3.5 sm:py-1.5 rounded-[8px] sm:rounded-xl text-[11px] sm:text-xs font-semibold border transition-colors bg-white hover:bg-[#FDE8EC] text-[#F0002B] border-[#F8B6C2] disabled:opacity-40"
                           >
-                            [ Reject ]
+                            Reject
                           </button>
 
                           <button
@@ -445,7 +449,7 @@ export const WarehouseRequestDetailModal: React.FC<WarehouseRequestDetailModalPr
                             type="button"
                             onClick={() => handleDecision(item.id, 'Approve')}
                             disabled={isItemLoading || isOutOfStock}
-                            className="px-3.5 py-1.5 sm:px-4 sm:py-1.5 rounded-[8px] sm:rounded-xl text-[10px] sm:text-xs font-bold transition-colors bg-[#20B26B] hover:bg-[#1b9a5c] text-white  disabled:opacity-40 flex items-center space-x-1"
+                            className="px-3.5 py-1.5 sm:px-4 sm:py-1.5 rounded-[8px] sm:rounded-xl text-[11px] sm:text-xs font-bold transition-colors bg-[#15803D] hover:bg-[#166534] text-white  disabled:opacity-40 flex items-center space-x-1"
                           >
                             <Check className="w-3.5 h-3.5" />
                             <span>
@@ -460,9 +464,9 @@ export const WarehouseRequestDetailModal: React.FC<WarehouseRequestDetailModalPr
                       </div>
                     ) : item.status === 'Approved' ? (
                       /* Keterangan jika sudah Approved */
-                      <div className="pt-2 border-t border-[#E2E8F0] text-[11px] text-[#1B9357] font-semibold flex items-center justify-between">
+                      <div className="pt-2 border-t border-[#E2E8F0] text-[11px] text-[#15803D] font-semibold flex items-center justify-between">
                         <div className="flex items-center space-x-1.5">
-                          <CheckCircle2 className="w-3.5 h-3.5 text-[#1B9357]" />
+                          <CheckCircle2 className="w-3.5 h-3.5 text-[#15803D]" />
                           <span>
                             Disetujui:{' '}
                             <strong>{item.approvedQuantity} pcs</strong>
@@ -474,7 +478,7 @@ export const WarehouseRequestDetailModal: React.FC<WarehouseRequestDetailModalPr
                           </span>
                         </div>
                         {item.approvedBy && (
-                          <span className="text-[10px] text-[#64748B]">
+                          <span className="text-[11px] text-[#64748B]">
                             Oleh: {item.approvedBy}
                           </span>
                         )}
@@ -507,7 +511,7 @@ export const WarehouseRequestDetailModal: React.FC<WarehouseRequestDetailModalPr
         <div className="px-4 py-2.5 sm:px-6 sm:py-4 bg-[#F8FAFC] border-t border-[#E2E8F0] flex justify-end">
           <button
             onClick={onClose}
-            className="px-4 py-1.5 sm:px-5 sm:py-2 bg-white hover:bg-gray-50 text-[#1E293B] font-bold text-[10px] sm:text-xs rounded-[10px] sm:rounded-xl border border-[#E2E8F0]"
+            className="px-4 py-1.5 sm:px-5 sm:py-2 bg-white hover:bg-gray-50 text-[#1E293B] font-bold text-[11px] sm:text-xs rounded-[10px] sm:rounded-xl border border-[#E2E8F0]"
           >
             Tutup
           </button>

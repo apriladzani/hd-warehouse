@@ -62,13 +62,18 @@ export const UserRequestForm: React.FC<UserRequestFormProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('all');
 
+  const [loadError, setLoadError] = useState('');
+  const [reloadKey, setReloadKey] = useState(0);
+
   // Fetch available inventory items
   useEffect(() => {
     const fetchInventory = async () => {
       try {
         setLoading(true);
+        setLoadError('');
         const res = await fetch('/api/inventory');
         const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Daftar barang gagal dimuat.');
         const itemMap = new Map<number, InventoryItem>();
         (Array.isArray(data.items) ? data.items as InventoryItem[] : []).forEach((item) => {
           if (Number.isFinite(Number(item.id)) && !itemMap.has(Number(item.id))) itemMap.set(Number(item.id), item);
@@ -84,12 +89,15 @@ export const UserRequestForm: React.FC<UserRequestFormProps> = ({
         setQuantities(initQty);
       } catch (err) {
         console.error('Failed to load inventory items:', err);
+        setLoadError('Daftar barang gagal dimuat.');
       } finally {
         setLoading(false);
       }
     };
     fetchInventory();
+  }, [reloadKey]);
 
+  useEffect(() => {
     const fetchOutletAssignment = async () => {
       try {
         const response = await fetch('/api/outlet/profile', { credentials: 'same-origin', cache: 'no-store' });
@@ -274,9 +282,6 @@ export const UserRequestForm: React.FC<UserRequestFormProps> = ({
       <div className="bg-white p-3.5 sm:p-4 rounded-xl border border-[#E2E8F0] space-y-2.5 sm:space-y-3.5">
         <div className="flex items-center justify-between gap-2 border-b border-[#E2E8F0] pb-2.5 sm:pb-3">
           <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-            <span className="px-2 py-0.5 bg-[#F0002B]/10 text-[#F0002B] text-[10px] sm:text-[11px] font-bold rounded-full tracking-wider uppercase">
-              HD Order
-            </span>
             <h2 className="text-sm sm:text-lg font-bold text-[#1E293B] tracking-tight">
               Daftar Permintaan Barang
             </h2>
@@ -294,7 +299,7 @@ export const UserRequestForm: React.FC<UserRequestFormProps> = ({
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 sm:gap-3.5 pt-0.5">
           {/* Kolom Tanggal */}
           <div className="col-span-1">
-            <label className="block text-[10px] sm:text-xs font-bold text-[#64748B] uppercase tracking-wider mb-0.5 sm:mb-1 flex items-center space-x-1">
+            <label className="block text-[11px] sm:text-xs font-bold text-[#64748B] mb-0.5 sm:mb-1 flex items-center space-x-1">
               <Calendar className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-[#F0002B] shrink-0" />
               <span className="truncate">Tgl Order</span>
             </label>
@@ -303,13 +308,13 @@ export const UserRequestForm: React.FC<UserRequestFormProps> = ({
               type="date"
               value={requestDate}
               onChange={(e) => setRequestDate(e.target.value)}
-              className="w-full px-2 py-0.5 sm:px-3.5 sm:py-2 bg-[#F8FAFC] border border-[#E2E8F0] rounded-[10px] sm:rounded-xl text-[10px] sm:text-xs font-semibold text-[#1E293B] outline-none focus:border-[#F0002B] h-[30px] sm:h-[40px]"
+              className="w-full px-2 py-0.5 sm:px-3.5 sm:py-2 bg-[#F8FAFC] border border-[#E2E8F0] rounded-[10px] sm:rounded-xl text-[11px] sm:text-xs font-semibold text-[#1E293B] outline-none focus:border-[#F0002B] h-[30px] sm:h-[40px]"
             />
           </div>
 
           {/* Kolom Outlet */}
           <div className="col-span-1">
-            <label className="block text-[10px] sm:text-xs font-bold text-[#64748B] uppercase tracking-wider mb-0.5 sm:mb-1 flex items-center space-x-1">
+            <label className="block text-[11px] sm:text-xs font-bold text-[#64748B] mb-0.5 sm:mb-1 flex items-center space-x-1">
               <Store className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-[#F0002B] shrink-0" />
               <span className="truncate">Outlet</span>
             </label>
@@ -334,7 +339,7 @@ export const UserRequestForm: React.FC<UserRequestFormProps> = ({
 
           {/* Kolom Metode Pembayaran */}
           <div className="col-span-2 sm:col-span-1">
-            <label className="block text-[10px] sm:text-xs font-bold text-[#64748B] uppercase tracking-wider mb-0.5 sm:mb-1 flex items-center space-x-1">
+            <label className="block text-[11px] sm:text-xs font-bold text-[#64748B] mb-0.5 sm:mb-1 flex items-center space-x-1">
               <CreditCard className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-[#F0002B] shrink-0" />
               <span className="truncate">Metode Pembayaran</span>
             </label>
@@ -342,7 +347,7 @@ export const UserRequestForm: React.FC<UserRequestFormProps> = ({
               id="select-hd-payment"
               value={paymentMethod}
               onChange={(e) => setPaymentMethod(e.target.value)}
-              className="w-full px-2 py-0.5 sm:px-3.5 sm:py-2 bg-[#F8FAFC] border border-[#E2E8F0] rounded-[10px] sm:rounded-xl text-[10px] sm:text-xs font-semibold text-[#1E293B] outline-none focus:border-[#F0002B] cursor-pointer h-[30px] sm:h-[40px]"
+              className="w-full px-2 py-0.5 sm:px-3.5 sm:py-2 bg-[#F8FAFC] border border-[#E2E8F0] rounded-[10px] sm:rounded-xl text-[11px] sm:text-xs font-semibold text-[#1E293B] outline-none focus:border-[#F0002B] cursor-pointer h-[30px] sm:h-[40px]"
             >
               <option value="Transfer">Transfer Bank</option>
               <option value="Tempo">Tempo / Invoice Outlet</option>
@@ -387,7 +392,7 @@ export const UserRequestForm: React.FC<UserRequestFormProps> = ({
       )}
 
       {successMsg && (
-        <div className="p-4 bg-[#EAF8F1] border border-[#A7E4C4] rounded-xl text-xs font-semibold text-[#1B9357] flex items-center space-x-2">
+        <div className="p-4 bg-[#EAF8F1] border border-[#A7E4C4] rounded-xl text-xs font-semibold text-[#15803D] flex items-center space-x-2">
           <CheckCircle2 className="w-4 h-4 shrink-0" />
           <span>{successMsg}</span>
         </div>
@@ -457,7 +462,7 @@ export const UserRequestForm: React.FC<UserRequestFormProps> = ({
         {/* Subheader */}
         <div className="p-3.5 sm:p-4 border-b border-[#E2E8F0] bg-[#F8FAFC]/60 flex items-center justify-between">
           <div className="flex items-center space-x-2">
-            <span className="text-xs font-bold text-[#1E293B] uppercase tracking-wider">
+            <span className="text-xs font-bold text-[#1E293B]">
               Daftar Barang HD Request
             </span>
             <span className="text-[11px] text-[#64748B] hidden sm:inline">
@@ -474,6 +479,8 @@ export const UserRequestForm: React.FC<UserRequestFormProps> = ({
         <div className="hd-outlet-request-list sm:hidden divide-y divide-[#E2E8F0]">
           {loading ? (
             <StateMessage kind="loading">Memuat daftar barang HD...</StateMessage>
+          ) : loadError ? (
+            <StateMessage kind="error">{loadError} <button type="button" onClick={() => setReloadKey((key) => key + 1)} className="ml-1 font-semibold underline">Coba lagi</button></StateMessage>
           ) : filteredItems.length > 0 ? (
             filteredItems.map((item) => {
               const qty = quantities[item.id] || 0;
@@ -492,7 +499,7 @@ export const UserRequestForm: React.FC<UserRequestFormProps> = ({
                       <h4 className="font-bold text-[#1E293B] text-sm leading-snug">
                         {item.itemName}
                       </h4>
-                      <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[10px] text-[#64748B]">
+                      <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-[#64748B]">
                         <span className="font-mono font-semibold text-[#475569]">{item.itemCode}</span>
                         <span>·</span>
                         <span>{item.category}</span>
@@ -502,7 +509,7 @@ export const UserRequestForm: React.FC<UserRequestFormProps> = ({
                         <span
                           className={`font-semibold ${
                             item.currentStock > 15
-                              ? 'text-[#1B9357]'
+                              ? 'text-[#15803D]'
                               : item.currentStock > 0
                               ? 'text-[#B88700]'
                               : 'text-[#F0002B]'
@@ -516,7 +523,7 @@ export const UserRequestForm: React.FC<UserRequestFormProps> = ({
                       <span className="text-xs font-bold text-[#1E293B] block">
                         {formatRupiah(item.price)}
                       </span>
-                      <span className="text-[10px] text-[#64748B] block">Harga katalog / pcs</span>
+                      <span className="text-[11px] text-[#64748B] block">Harga katalog / pcs</span>
                     </div>
                   </div>
 
@@ -557,7 +564,7 @@ export const UserRequestForm: React.FC<UserRequestFormProps> = ({
                     </div>
 
                     <div className="text-right shrink-0">
-                      <span className="text-[10px] text-[#64748B] block uppercase font-bold tracking-wider">Subtotal</span>
+                      <span className="text-[11px] text-[#64748B] block font-bold">Subtotal</span>
                       <span className={`text-[11px] font-bold ${isSelected ? 'text-[#F0002B]' : 'text-[#64748B]'}`}>
                         {formatRupiah(subtotal)}
                       </span>
@@ -575,7 +582,7 @@ export const UserRequestForm: React.FC<UserRequestFormProps> = ({
         <div className="hidden sm:block overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[11px] font-bold text-[#64748B] uppercase tracking-wider">
+              <tr className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[11px] font-bold text-[#64748B]">
                 <th className="py-3.5 px-4">Item Barang</th>
                 <th className="py-3.5 px-3 text-center">Stok Gudang</th>
                 <th className="py-3.5 px-4 text-center">Satuan</th>
@@ -589,6 +596,8 @@ export const UserRequestForm: React.FC<UserRequestFormProps> = ({
                 <tr>
                   <td colSpan={6}><StateMessage kind="loading">Memuat daftar barang HD...</StateMessage></td>
                 </tr>
+              ) : loadError ? (
+                <tr><td colSpan={6}><StateMessage kind="error">{loadError} <button type="button" onClick={() => setReloadKey((key) => key + 1)} className="ml-1 font-semibold underline">Coba lagi</button></StateMessage></td></tr>
               ) : filteredItems.length > 0 ? (
                 filteredItems.map((item) => {
                   const qty = quantities[item.id] || 0;
@@ -619,7 +628,7 @@ export const UserRequestForm: React.FC<UserRequestFormProps> = ({
                         <span
                           className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold ${
                             item.currentStock > 15
-                              ? 'bg-[#EAF8F1] text-[#1B9357]'
+                              ? 'bg-[#EAF8F1] text-[#15803D]'
                               : item.currentStock > 0
                               ? 'bg-[#FFF8E6] text-[#B88700]'
                               : 'bg-[#FDE8EC] text-[#F0002B]'
@@ -642,7 +651,7 @@ export const UserRequestForm: React.FC<UserRequestFormProps> = ({
                         <div className="inline-flex items-center space-x-1 bg-white border border-[#E2E8F0] rounded-xl p-1 ">
                           <button
                             type="button"
-                            onClick={() => handleDecrement(item.id)}
+                            onClick={() => handleDecrement(item.id)} aria-label={`Kurangi ${item.itemName}`}
                             disabled={qty <= 0}
                             className="w-7 h-7 rounded-[12px] flex items-center justify-center text-[#64748B] hover:bg-[#F8FAFC] hover:text-[#1E293B] disabled:opacity-30"
                           >
@@ -651,7 +660,7 @@ export const UserRequestForm: React.FC<UserRequestFormProps> = ({
                           <input
                             type="number"
                             min="0"
-                            value={qty === 0 ? '' : qty}
+                            value={qty === 0 ? '' : qty} aria-label={`Jumlah ${item.itemName}`}
                             onChange={(e) =>
                               handleQuantityChange(
                                 item.id,
@@ -663,7 +672,7 @@ export const UserRequestForm: React.FC<UserRequestFormProps> = ({
                           />
                           <button
                             type="button"
-                            onClick={() => handleIncrement(item.id)}
+                            onClick={() => handleIncrement(item.id)} aria-label={`Tambah ${item.itemName}`}
                             className="w-7 h-7 rounded-[12px] flex items-center justify-center text-[#F0002B] hover:bg-[#FFF2F4]"
                           >
                             <Plus className="w-3 h-3" />
@@ -698,7 +707,7 @@ export const UserRequestForm: React.FC<UserRequestFormProps> = ({
               Item
             </span>
             <div className="text-base sm:text-lg font-semibold text-[#1E293B] mt-0.5 tabular-nums">
-              {orderSummary.totalItemsCount} <span className="text-[10px] sm:text-xs font-medium text-[#64748B]">jenis</span>
+              {orderSummary.totalItemsCount} <span className="text-[11px] sm:text-xs font-medium text-[#64748B]">jenis</span>
             </div>
           </div>
 
@@ -707,7 +716,7 @@ export const UserRequestForm: React.FC<UserRequestFormProps> = ({
               Total Qty
             </span>
             <div className="text-base sm:text-lg font-semibold text-[#1E293B] mt-0.5 tabular-nums">
-              {orderSummary.totalQuantity} <span className="text-[10px] sm:text-xs font-medium text-[#64748B]">unit</span>
+              {orderSummary.totalQuantity} <span className="text-[11px] sm:text-xs font-medium text-[#64748B]">unit</span>
             </div>
           </div>
 

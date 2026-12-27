@@ -243,7 +243,7 @@ export default function App() {
         onLogout={handleLogout}
       >
         {/* User Screens */}
-        {!isWarehouse && !isFinance && !isAuditor && (
+        {!isWarehouse && !isFinance && !isAuditor && !isAdmin && (
           <>
             {activeTab === 'dashboard' && (
               <UserDashboard

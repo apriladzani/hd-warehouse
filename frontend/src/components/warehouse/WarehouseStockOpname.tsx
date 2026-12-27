@@ -189,7 +189,7 @@ export const WarehouseStockOpname: React.FC<WarehouseStockOpnameProps> = ({ item
   const renderLines = (lines: OpnameLine[]) => (
     <div className="overflow-x-auto">
       <table className="w-full min-w-[1040px] text-xs text-left">
-        <thead className="bg-[#F8FAFC] text-[10px] uppercase tracking-wide text-[#64748B]">
+        <thead className="bg-[#F8FAFC] text-[11px] text-[#64748B]">
           <tr>
             <th className="px-3 py-2">Nama Barang</th>
             <th className="px-3 py-2 text-right">Stok Sistem</th>
@@ -211,16 +211,16 @@ export const WarehouseStockOpname: React.FC<WarehouseStockOpnameProps> = ({ item
               <td className="px-3 py-2.5 text-right tabular-nums">{numberFormat(line.systemStock)} pcs</td>
               <td className="px-3 py-2.5 text-right tabular-nums">{line.physicalStock === null ? '—' : `${numberFormat(line.physicalStock)} pcs`}</td>
               <td className="px-3 py-2.5 text-right tabular-nums font-semibold">{line.physicalStock === null ? '—' : `${numberFormat(line.physicalStock)} pcs`}</td>
-              <td className={`px-3 py-2.5 text-right tabular-nums font-bold ${line.difference === null ? 'text-slate-400' : line.difference === 0 ? 'text-emerald-700' : 'text-amber-700'}`}>
+              <td className={`px-3 py-2.5 text-right tabular-nums font-bold ${line.difference === null ? 'text-[#64748B]' : line.difference === 0 ? 'text-emerald-700' : 'text-amber-700'}`}>
                 {line.difference === null ? '—' : `${line.difference > 0 ? '+' : ''}${numberFormat(line.difference)} pcs`}
               </td>
               <td className="px-3 py-2.5 text-right tabular-nums whitespace-nowrap">{formatRupiah(line.avgPurchasePriceBefore)} → {formatRupiah(line.avgPurchasePriceAfter)}</td>
               <td className="px-3 py-2.5 text-right tabular-nums">{formatRupiah(line.adjustmentValue)}</td>
               <td className="px-3 py-2.5 text-right tabular-nums">{formatRupiah(line.inventoryValueAfter ?? (line.physicalStock == null ? 0 : line.physicalStock * line.avgPurchasePriceAfter))}</td>
               <td className="px-3 py-2.5">{line.notes || '—'}</td>
-              <td className="px-3 py-2.5 text-center">{line.cutoffPeriodId ? <><span className="inline-flex rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-800">Closed</span>{line.cutoffAt && <small className="mt-1 block text-[9px] text-[#64748B]">{new Date(line.cutoffAt).toLocaleTimeString('id-ID', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit' })}</small>}</> : '—'}</td>
+              <td className="px-3 py-2.5 text-center">{line.cutoffPeriodId ? <><span className="inline-flex rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-800">Closed</span>{line.cutoffAt && <small className="mt-1 block text-[11px] text-[#64748B]">{new Date(line.cutoffAt).toLocaleTimeString('id-ID', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit' })}</small>}</> : '—'}</td>
               <td className="px-3 py-2.5 text-center">
-                <span className={`inline-flex rounded-full border px-2 py-0.5 text-[10px] font-bold ${statusClass(line.status)}`}>{line.status}</span>
+                <span className={`inline-flex whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-bold ${statusClass(line.status)}`}>{line.status}</span>
               </td>
             </tr>
           ))}
@@ -237,19 +237,19 @@ export const WarehouseStockOpname: React.FC<WarehouseStockOpnameProps> = ({ item
             <ClipboardCheck className="w-4 h-4 text-[#F0002B]" />
             <div>
               <h2 className="text-sm font-bold text-[#1E293B]">Stock Opname</h2>
-              <p className="text-[10px] text-[#64748B]">Konfirmasi akan langsung menyesuaikan stok dan menyimpan harga rata-rata.</p>
+              <p className="text-[11px] text-[#64748B]">Konfirmasi akan langsung menyesuaikan stok dan menyimpan harga rata-rata.</p>
             </div>
           </div>
-          <span className="text-[10px] font-semibold text-[#64748B]">{checkedCount} dari {items.length} barang diperiksa</span>
+          <span className="text-[11px] font-semibold text-[#64748B]">{checkedCount} dari {items.length} barang diperiksa</span>
         </div>
 
         <div className="p-3 sm:p-4 space-y-3">
           <div className="grid grid-cols-1 sm:grid-cols-[190px_1fr] gap-2.5">
-            <label className="text-[10px] font-bold text-[#64748B] uppercase tracking-wide">
+            <label className="text-[11px] font-bold text-[#64748B]">
               Tanggal Pemeriksaan
               <input type="date" value={examinationDate} onChange={(event) => setExaminationDate(event.target.value)} className="mt-1 block w-full rounded-[9px] border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-2 text-xs font-medium text-[#1E293B] outline-none focus:border-[#F0002B]" />
             </label>
-            <label className="text-[10px] font-bold text-[#64748B] uppercase tracking-wide">
+            <label className="text-[11px] font-bold text-[#64748B]">
               Catatan Pemeriksaan
               <input type="text" value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Catatan opsional untuk pemeriksaan ini" className="mt-1 block w-full rounded-[9px] border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-2 text-xs font-medium normal-case text-[#1E293B] outline-none focus:border-[#F0002B]" />
             </label>
@@ -258,7 +258,7 @@ export const WarehouseStockOpname: React.FC<WarehouseStockOpnameProps> = ({ item
           <div className="rounded-[10px] border border-[#E2E8F0] overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full min-w-[880px] text-xs text-left">
-                <thead className="bg-[#F8FAFC] text-[10px] uppercase tracking-wide text-[#64748B]">
+                <thead className="bg-[#F8FAFC] text-[11px] text-[#64748B]">
                   <tr>
                     <th className="px-3 py-2">Nama Barang</th>
                     <th className="px-3 py-2 text-right">Stok Sistem</th>
@@ -280,16 +280,16 @@ export const WarehouseStockOpname: React.FC<WarehouseStockOpnameProps> = ({ item
                         <th scope="row" className="px-3 py-2.5 font-semibold">{item.itemName}</th>
                         <td className="px-3 py-2.5 text-right tabular-nums">{numberFormat(item.currentStock)} pcs</td>
                         <td className="px-3 py-1.5 text-right">
-                          <input type="number" min="0" step="1" inputMode="numeric" aria-label={`Stok fisik ${item.itemName}`} value={rawPhysical} onChange={(event) => setPhysicalStocks((current) => ({ ...current, [item.id]: event.target.value }))} placeholder="Belum diperiksa" className="w-32 rounded-md border border-[#E2E8F0] bg-white px-2 py-1.5 text-right text-xs tabular-nums outline-none focus:border-[#F0002B] placeholder:text-[10px] placeholder:text-slate-400" />
+                          <input type="number" min="0" step="1" inputMode="numeric" aria-label={`Stok fisik ${item.itemName}`} value={rawPhysical} onChange={(event) => setPhysicalStocks((current) => ({ ...current, [item.id]: event.target.value }))} placeholder="Belum diperiksa" className="w-32 rounded-md border border-[#E2E8F0] bg-white px-2 py-1.5 text-right text-xs tabular-nums outline-none focus:border-[#F0002B] placeholder:text-[11px] placeholder:text-slate-400" />
                         </td>
-                        <td className={`px-3 py-2.5 text-right tabular-nums font-bold ${difference === null ? 'text-slate-400' : difference === 0 ? 'text-emerald-700' : 'text-amber-700'}`}>
+                        <td className={`px-3 py-2.5 text-right tabular-nums font-bold ${difference === null ? 'text-[#64748B]' : difference === 0 ? 'text-emerald-700' : 'text-amber-700'}`}>
                           {difference === null ? '—' : `${difference > 0 ? '+' : ''}${numberFormat(difference)} pcs`}
                         </td>
                         <td className="px-3 py-2.5 text-right tabular-nums">{formatRupiah(item.avgPurchasePrice || 0)}</td>
                         <td className="px-3 py-1.5">
                           <input type="text" aria-label={`Keterangan ${item.itemName}`} value={itemNotes[item.id] || ''} onChange={(event) => setItemNotes((current) => ({ ...current, [item.id]: event.target.value }))} placeholder="Opsional" className="w-48 rounded-md border border-[#E2E8F0] bg-white px-2 py-1.5 text-xs outline-none focus:border-[#F0002B]" />
                         </td>
-                        <td className="px-3 py-2.5 text-center"><span className={`inline-flex rounded-full border px-2 py-0.5 text-[10px] font-bold ${statusClass(status)}`}>{status}</span></td>
+                        <td className="px-3 py-2.5 text-center"><span className={`inline-flex whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] font-bold ${statusClass(status)}`}>{status}</span></td>
                       </tr>
                     );
                   })}
@@ -304,8 +304,8 @@ export const WarehouseStockOpname: React.FC<WarehouseStockOpnameProps> = ({ item
           {success && <p role="status" className="text-xs font-medium text-emerald-700">{success}</p>}
 
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-[10px] text-[#64748B]">Stok berubah setelah konfirmasi. Harga rata-rata dipertahankan jika stok masih tersedia.</p>
-            <button type="submit" disabled={saving || loading || !items.length} className="inline-flex items-center gap-1.5 rounded-[9px] bg-[#F0002B] px-3 py-2 text-xs font-bold text-white  transition-colors hover:bg-[#D80027] disabled:cursor-not-allowed disabled:opacity-50">
+            <p className="text-[11px] text-[#64748B]">Stok berubah setelah konfirmasi. Harga rata-rata dipertahankan jika stok masih tersedia.</p>
+            <button type="submit" disabled={saving || loading || !items.length} className="hd-button hd-button--primary">
               <Save className="h-3.5 w-3.5" />{saving ? 'Menyimpan...' : 'Simpan Hasil Stock Opname'}
             </button>
           </div>
@@ -316,19 +316,19 @@ export const WarehouseStockOpname: React.FC<WarehouseStockOpnameProps> = ({ item
         <div className="px-3 sm:px-4 py-3 border-b border-[#E2E8F0] flex items-center gap-2">
           <History className="w-4 h-4 text-[#64748B]" />
           <h2 className="text-sm font-bold text-[#1E293B]">Riwayat Stock Opname</h2>
-          <span className="ml-auto text-[10px] text-[#64748B]">{filteredHistory.length} pemeriksaan</span>
+          <span className="ml-auto text-[11px] text-[#64748B]">{filteredHistory.length} pemeriksaan</span>
         </div>
         <form onSubmit={applyHistoryDateRange} className="flex flex-wrap items-end gap-2 border-b border-[#E2E8F0] bg-[#FBFCFE] px-3 py-2.5 sm:px-4">
-          <label className="text-[10px] font-semibold text-[#64748B]">
+          <label className="text-[11px] font-semibold text-[#64748B]">
             Dari Tanggal
-            <input type="date" value={historyFromDate} onChange={(event) => setHistoryFromDate(event.target.value)} className="mt-1 block h-8 rounded-md border border-[#E2E8F0] bg-white px-2 text-xs font-medium text-[#1E293B] outline-none focus:border-[#F0002B]" />
+            <input type="date" value={historyFromDate} onChange={(event) => setHistoryFromDate(event.target.value)} className="mt-1 block h-[34px] rounded-md border border-[#E2E8F0] bg-white px-2 text-xs font-medium text-[#1E293B] outline-none focus:border-[#F0002B]" />
           </label>
-          <label className="text-[10px] font-semibold text-[#64748B]">
+          <label className="text-[11px] font-semibold text-[#64748B]">
             Sampai Tanggal
-            <input type="date" value={historyToDate} onChange={(event) => setHistoryToDate(event.target.value)} className="mt-1 block h-8 rounded-md border border-[#E2E8F0] bg-white px-2 text-xs font-medium text-[#1E293B] outline-none focus:border-[#F0002B]" />
+            <input type="date" value={historyToDate} onChange={(event) => setHistoryToDate(event.target.value)} className="mt-1 block h-[34px] rounded-md border border-[#E2E8F0] bg-white px-2 text-xs font-medium text-[#1E293B] outline-none focus:border-[#F0002B]" />
           </label>
-          <button type="submit" className="h-8 rounded-md bg-[#F0002B] px-3 text-xs font-semibold text-white transition-colors hover:bg-[#D80027]">Filter</button>
-          <button type="button" onClick={resetHistoryDateRange} className="h-8 rounded-md border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#475569] hover:bg-slate-50">Reset</button>
+          <button type="submit" className="hd-button hd-button--primary">Filter</button>
+          <button type="button" onClick={resetHistoryDateRange} className="hd-button hd-button--secondary">Reset</button>
         </form>
         {historyLoading ? <StateMessage kind="loading">Memuat riwayat...</StateMessage> : filteredHistory.length ? (
           <div className="divide-y divide-[#E2E8F0]">
@@ -337,15 +337,15 @@ export const WarehouseStockOpname: React.FC<WarehouseStockOpnameProps> = ({ item
               const discrepancies = record.items.filter((line) => line.status === 'Selisih').length;
               return (
                 <div key={record.id}>
-                  <button type="button" onClick={() => setExpandedId(expandedId === record.id ? null : record.id)} className="w-full px-3 sm:px-4 py-3 text-left hover:bg-[#F8FAFC] flex flex-wrap items-center justify-between gap-2">
+                  <button type="button" onClick={() => setExpandedId(expandedId === record.id ? null : record.id)} aria-expanded={expandedId === record.id} className="w-full px-3 sm:px-4 py-3 text-left hover:bg-[#F8FAFC] flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs font-bold text-[#1E293B]">{formatDate(record.examinationDate)}</span>
-                    <span className="text-[10px] text-[#64748B]">{checked}/{record.items.length} diperiksa · {discrepancies} selisih</span>
-                    <span className="inline-flex rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-800">Closed</span>
-                    <span className="text-[10px] font-semibold text-[#1D63D8]">{expandedId === record.id ? 'Tutup' : 'Lihat hasil'}</span>
+                    <span className="text-[11px] text-[#64748B]">{checked}/{record.items.length} diperiksa · {discrepancies} selisih</span>
+                    <span className="inline-flex rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-800">Closed</span>
+                    <span className="text-[11px] font-semibold text-[#1D63D8]">{expandedId === record.id ? 'Tutup' : 'Lihat hasil'}</span>
                   </button>
                   {expandedId === record.id && (
                     <div className="border-t border-[#E2E8F0] bg-[#FBFCFE]">
-                      <div className="px-3 sm:px-4 py-2 text-[10px] text-[#64748B]">
+                      <div className="px-3 sm:px-4 py-2 text-[11px] text-[#64748B]">
                         Pemeriksa: <strong className="text-[#1E293B]">{record.createdBy}</strong>
                         {record.notes && <span className="ml-3">Catatan: <strong className="text-[#1E293B]">{record.notes}</strong></span>}
                       </div>

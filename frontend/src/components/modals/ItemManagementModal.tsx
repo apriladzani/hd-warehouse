@@ -281,8 +281,8 @@ export const ItemManagementModal: React.FC<ItemManagementModalProps> = ({
             </div>
           </div>
           <button
-            onClick={onClose}
-            className="p-1.5 text-[#64748B] hover:text-[#1E293B] rounded-full hover:bg-gray-200 transition-colors cursor-pointer"
+            onClick={onClose} aria-label="Tutup"
+            className="inline-flex items-center justify-center max-sm:min-h-[44px] max-sm:min-w-[44px] p-1.5 text-[#64748B] hover:text-[#1E293B] rounded-full hover:bg-gray-200 transition-colors cursor-pointer"
           >
             <X className="w-4 h-4 sm:w-5 sm:h-5" />
           </button>
@@ -293,7 +293,7 @@ export const ItemManagementModal: React.FC<ItemManagementModalProps> = ({
           <div
             className={`px-4 sm:px-6 py-2.5 flex items-center space-x-2 text-xs font-semibold ${
               message.type === 'success'
-                ? 'bg-[#EAF8F1] text-[#1B9357] border-b border-[#A7E4C4]'
+                ? 'bg-[#EAF8F1] text-[#15803D] border-b border-[#A7E4C4]'
                 : 'bg-red-50 text-red-600 border-b border-red-200'
             }`}
           >
@@ -387,7 +387,7 @@ export const ItemManagementModal: React.FC<ItemManagementModalProps> = ({
                     <option value="">Pilih kategori</option>
                     {ITEM_CATEGORIES.map((category) => <option key={category.code} value={category.name}>{category.name} ({category.code})</option>)}
                   </select>
-                  <p className="mt-1 text-[10px] text-[#64748B]">Kode: <strong className="font-mono text-[#1E293B]">{editingItem && formCategory === editingItem.category ? editingItem.itemCode : editingItem ? 'Diperbarui saat disimpan' : 'Dibuat otomatis saat disimpan'}</strong></p>
+                  <p className="mt-1 text-[11px] text-[#64748B]">Kode: <strong className="font-mono text-[#1E293B]">{editingItem && formCategory === editingItem.category ? editingItem.itemCode : editingItem ? 'Diperbarui saat disimpan' : 'Dibuat otomatis saat disimpan'}</strong></p>
                 </div>
 
                 {/* 3. Harga Katalog */}
@@ -396,7 +396,7 @@ export const ItemManagementModal: React.FC<ItemManagementModalProps> = ({
                     <span>
                       Harga Katalog (Rp) <span className="text-[#F0002B]">*</span>
                     </span>
-                    <span className="text-[10px] text-[#64748B] font-normal">Untuk Request Outlet</span>
+                    <span className="text-[11px] text-[#64748B] font-normal">Untuk Request Outlet</span>
                   </label>
                   <input
                     id="input-item-price"
@@ -421,7 +421,7 @@ export const ItemManagementModal: React.FC<ItemManagementModalProps> = ({
                       <Building2 className="w-3.5 h-3.5 text-[#2563EB]" />
                       <span>Vendor Rekanan</span>
                     </label>
-                    <p className="text-[10px] text-[#64748B]">
+                    <p className="text-[11px] text-[#64748B]">
                       Satu barang dapat memiliki banyak vendor. Vendor yang terhubung akan muncul saat penerimaan barang.
                     </p>
                   </div>
@@ -441,23 +441,24 @@ export const ItemManagementModal: React.FC<ItemManagementModalProps> = ({
                           key={vId}
                           className="inline-flex items-center space-x-1.5 px-2.5 py-1 bg-white border border-[#CBD5E1] rounded-full text-xs font-medium text-[#1E293B]  hover:border-[#94A3B8] transition-colors"
                         >
-                          <span className="font-mono text-[10px] font-bold text-[#2563EB]">
+                          <span className="font-mono text-[11px] font-bold text-[#2563EB]">
                             [{vObj.vendorCode}]
                           </span>
                           <span className="truncate max-w-[150px] sm:max-w-xs">{vObj.vendorName}</span>
                           <button
                             type="button"
                             onClick={() => handleRemoveVendorFromForm(vId)}
-                            className="w-4 h-4 rounded-full bg-slate-100 hover:bg-red-100 hover:text-red-600 text-slate-500 inline-flex items-center justify-center text-xs font-bold transition-colors cursor-pointer ml-1"
+                            aria-label={`Lepas ${vObj.vendorName} dari barang ini`}
+                            className="w-6 h-6 rounded-full bg-slate-100 hover:bg-red-100 hover:text-red-600 text-slate-500 inline-flex items-center justify-center text-xs font-bold transition-colors cursor-pointer ml-1"
                             title={`Lepas ${vObj.vendorName} dari barang ini`}
                           >
-                            ×
+                            <X className="h-3.5 w-3.5" aria-hidden="true" />
                           </button>
                         </span>
                       );
                     })
                   ) : (
-                    <span className="text-xs text-[#94A3B8] italic">
+                    <span className="text-xs text-[#64748B] italic">
                       Belum ada vendor terhubung. Pilih vendor di bawah untuk menghubungkan.
                     </span>
                   )}
@@ -484,7 +485,7 @@ export const ItemManagementModal: React.FC<ItemManagementModalProps> = ({
                     type="button"
                     onClick={handleAddVendorToForm}
                     disabled={selectedVendorToAdd === ''}
-                    className="inline-flex items-center space-x-1 px-3.5 py-1.5 bg-[#1E293B] hover:bg-[#233355] text-white text-xs font-bold rounded-[10px] transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shrink-0 min-h-[32px]"
+                    className="inline-flex items-center space-x-1 px-3.5 py-1.5 bg-[#1E293B] hover:bg-[#233355] text-white text-xs font-bold rounded-[10px] transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shrink-0 min-h-[44px] sm:min-h-[32px]"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     <span>Hubungkan</span>
@@ -553,7 +554,7 @@ export const ItemManagementModal: React.FC<ItemManagementModalProps> = ({
                               {it.activeVendors.map((av) => (
                                 <span
                                   key={av.id}
-                                  className="inline-flex items-center px-2 py-0.5 bg-slate-100 border border-slate-200 rounded-[6px] text-[10px] text-[#1E293B] font-medium"
+                                  className="inline-flex items-center px-2 py-0.5 bg-slate-100 border border-slate-200 rounded-[6px] text-[11px] text-[#1E293B] font-medium"
                                   title={av.vendorName}
                                 >
                                   <span className="font-mono text-[#2563EB] mr-1">[{av.vendorCode}]</span>
@@ -566,28 +567,28 @@ export const ItemManagementModal: React.FC<ItemManagementModalProps> = ({
                               {it.vendorsSupplied.map((vLabel, i) => (
                                 <span
                                   key={i}
-                                  className="px-2 py-0.5 bg-slate-100 border border-slate-200 rounded-[6px] text-[10px] text-[#1E293B]"
+                                  className="px-2 py-0.5 bg-slate-100 border border-slate-200 rounded-[6px] text-[11px] text-[#1E293B]"
                                 >
                                   {vLabel}
                                 </span>
                               ))}
                             </div>
                           ) : (
-                            <span className="text-[11px] text-gray-400 italic">Belum ada vendor terhubung</span>
+                            <span className="text-[11px] text-[#64748B] italic">Belum ada vendor terhubung</span>
                           )}
                         </td>
                         <td className="py-2.5 px-3 text-right">
                           <div className="flex items-center justify-end space-x-1">
                             <button
                               onClick={() => startEdit(it)}
-                              className="p-1.5 text-[#64748B] hover:text-[#1E293B] hover:bg-slate-100 rounded-[8px] transition-colors cursor-pointer"
+                              className="inline-flex items-center justify-center max-sm:min-h-[44px] max-sm:min-w-[44px] p-1.5 text-[#64748B] hover:text-[#1E293B] hover:bg-slate-100 rounded-[8px] transition-colors cursor-pointer"
                               title="Edit Barang & Vendor"
                             >
                               <Edit2 className="w-3.5 h-3.5" />
                             </button>
                             <button
                               onClick={() => handleDelete(it)}
-                              className="p-1.5 text-red-500 hover:text-red-700 hover:bg-red-50 rounded-[8px] transition-colors cursor-pointer"
+                              className="inline-flex items-center justify-center max-sm:min-h-[44px] max-sm:min-w-[44px] p-1.5 text-red-500 hover:text-red-700 hover:bg-red-50 rounded-[8px] transition-colors cursor-pointer"
                               title="Hapus Barang"
                             >
                               <Trash2 className="w-3.5 h-3.5" />

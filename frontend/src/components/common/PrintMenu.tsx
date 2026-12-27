@@ -21,7 +21,7 @@ export const PrintMenu: React.FC<{ id?: string; onSelect: (format: PrintFormat) 
   return (
     <div ref={root} className={`relative inline-block ${className || ''}`} onClick={(event) => event.stopPropagation()}>
       <button id={id} type="button" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((value) => !value)}
-        className={buttonClassName || 'hd-button hd-button--secondary !min-h-[30px] !px-2.5 !py-1 !text-[11px]'}>
+        className={buttonClassName || 'hd-button hd-button--secondary max-sm:!min-h-[44px] sm:!min-h-[30px] !px-2.5 !py-1 !text-[11px]'}>
         <Printer className="h-3.5 w-3.5" />
         <span>Cetak</span>
         <ChevronDown className="h-3 w-3" />

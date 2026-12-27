@@ -152,14 +152,14 @@ export const VendorManagementModal: React.FC<VendorManagementModalProps> = ({
               <h2 className="text-xs sm:text-base font-bold text-[#1E293B]">
                 Kelola Vendor
               </h2>
-              <p className="text-[10px] sm:text-xs text-[#64748B]">
+              <p className="text-[11px] sm:text-xs text-[#64748B]">
                 Tambah, lihat, perbarui kode vendor, dan kelola mitra pemasok.
               </p>
             </div>
           </div>
           <button
-            onClick={onClose}
-            className="p-1 sm:p-1.5 text-[#64748B] hover:text-[#1E293B] rounded-full hover:bg-gray-200 transition-colors"
+            onClick={onClose} aria-label="Tutup"
+            className="inline-flex items-center justify-center max-sm:min-h-[44px] max-sm:min-w-[44px] p-1 sm:p-1.5 text-[#64748B] hover:text-[#1E293B] rounded-full hover:bg-gray-200 transition-colors"
           >
             <X className="w-4 h-4 sm:w-5 sm:h-5" />
           </button>
@@ -168,9 +168,9 @@ export const VendorManagementModal: React.FC<VendorManagementModalProps> = ({
         {/* Notification banner */}
         {message && (
           <div
-            className={`px-3.5 sm:px-5 py-2 sm:py-3 flex items-center space-x-2 text-[10px] sm:text-xs font-semibold ${
+            className={`px-3.5 sm:px-5 py-2 sm:py-3 flex items-center space-x-2 text-[11px] sm:text-xs font-semibold ${
               message.type === 'success'
-                ? 'bg-[#EAF8F1] text-[#1B9357] border-b border-[#A7E4C4]'
+                ? 'bg-[#EAF8F1] text-[#15803D] border-b border-[#A7E4C4]'
                 : 'bg-red-50 text-red-600 border-b border-red-200'
             }`}
           >
@@ -193,7 +193,7 @@ export const VendorManagementModal: React.FC<VendorManagementModalProps> = ({
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Cari kode atau nama vendor..."
-                className="w-full pl-8 pr-2.5 py-1.5 sm:py-2 bg-[#F8FAFC] border border-[#E2E8F0] rounded-[10px] sm:rounded-xl text-[10px] sm:text-xs text-[#1E293B] outline-none focus:border-[#F0002B]"
+                className="w-full pl-8 pr-2.5 py-1.5 sm:py-2 bg-[#F8FAFC] border border-[#E2E8F0] rounded-[10px] sm:rounded-xl text-[11px] sm:text-xs text-[#1E293B] outline-none focus:border-[#F0002B]"
               />
             </div>
 
@@ -201,7 +201,7 @@ export const VendorManagementModal: React.FC<VendorManagementModalProps> = ({
               <button
                 id="btn-add-new-vendor"
                 onClick={startCreate}
-                className="inline-flex items-center justify-center space-x-1 sm:space-x-1.5 px-3 py-1.5 sm:px-4 sm:py-2 bg-[#F0002B] hover:bg-[#D80027] text-white text-[10px] sm:text-xs font-bold rounded-[10px] sm:rounded-xl  transition-all cursor-pointer min-h-[32px] sm:min-h-[38px]"
+                className="inline-flex items-center justify-center space-x-1 sm:space-x-1.5 px-3 py-1.5 sm:px-4 sm:py-2 bg-[#F0002B] hover:bg-[#D80027] text-white text-[11px] sm:text-xs font-bold rounded-[10px] sm:rounded-xl  transition-all cursor-pointer min-h-[44px] sm:min-h-[38px]"
               >
                 <Plus className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                 <span>Tambah Vendor Baru</span>
@@ -222,7 +222,7 @@ export const VendorManagementModal: React.FC<VendorManagementModalProps> = ({
                 <button
                   type="button"
                   onClick={cancelForm}
-                  className="text-[10px] sm:text-xs text-[#64748B] hover:text-[#1E293B] underline"
+                  className="text-[11px] sm:text-xs text-[#64748B] hover:text-[#1E293B] underline"
                 >
                   Batal
                 </button>
@@ -230,7 +230,7 @@ export const VendorManagementModal: React.FC<VendorManagementModalProps> = ({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3">
                 <div>
-                  <label className="block text-[10px] sm:text-[11px] font-bold text-[#1E293B] mb-1">
+                  <label className="block text-[11px] sm:text-[11px] font-bold text-[#1E293B] mb-1">
                     Kode Vendor <span className="text-[#F0002B]">*</span>
                   </label>
                   <input
@@ -239,13 +239,13 @@ export const VendorManagementModal: React.FC<VendorManagementModalProps> = ({
                     value={formCode}
                     onChange={(e) => setFormCode(e.target.value.toUpperCase())}
                     placeholder="Contoh: VND-05"
-                    className="w-full px-2.5 py-1.5 sm:px-3 sm:py-2 bg-white border border-[#E2E8F0] rounded-[10px] sm:rounded-[12px] text-[10px] sm:text-xs font-mono font-bold text-[#1E293B] outline-none focus:border-[#F0002B]"
+                    className="w-full px-2.5 py-1.5 sm:px-3 sm:py-2 bg-white border border-[#E2E8F0] rounded-[10px] sm:rounded-[12px] text-[11px] sm:text-xs font-mono font-bold text-[#1E293B] outline-none focus:border-[#F0002B]"
                     required
                   />
                 </div>
 
                 <div>
-                  <label className="block text-[10px] sm:text-[11px] font-bold text-[#1E293B] mb-1">
+                  <label className="block text-[11px] sm:text-[11px] font-bold text-[#1E293B] mb-1">
                     Nama Vendor / Rekanan <span className="text-[#F0002B]">*</span>
                   </label>
                   <input
@@ -254,7 +254,7 @@ export const VendorManagementModal: React.FC<VendorManagementModalProps> = ({
                     value={formName}
                     onChange={(e) => setFormName(e.target.value)}
                     placeholder="Contoh: PT Unggas Jaya Makmur"
-                    className="w-full px-2.5 py-1.5 sm:px-3 sm:py-2 bg-white border border-[#E2E8F0] rounded-[10px] sm:rounded-[12px] text-[10px] sm:text-xs text-[#1E293B] outline-none focus:border-[#F0002B]"
+                    className="w-full px-2.5 py-1.5 sm:px-3 sm:py-2 bg-white border border-[#E2E8F0] rounded-[10px] sm:rounded-[12px] text-[11px] sm:text-xs text-[#1E293B] outline-none focus:border-[#F0002B]"
                     required
                   />
                 </div>
@@ -264,7 +264,7 @@ export const VendorManagementModal: React.FC<VendorManagementModalProps> = ({
                 <button
                   type="button"
                   onClick={cancelForm}
-                  className="px-3 py-1 text-[10px] sm:text-xs text-[#64748B] hover:bg-gray-200 rounded-[8px] sm:rounded-[12px]"
+                  className="px-3 py-1 text-[11px] sm:text-xs text-[#64748B] hover:bg-gray-200 rounded-[8px] sm:rounded-[12px]"
                 >
                   Batal
                 </button>
@@ -272,7 +272,7 @@ export const VendorManagementModal: React.FC<VendorManagementModalProps> = ({
                   id="btn-submit-vendor-form"
                   type="submit"
                   disabled={submitting}
-                  className="px-3.5 py-1.5 bg-[#F0002B] hover:bg-[#D80027] text-white text-[10px] sm:text-xs font-bold rounded-[8px] sm:rounded-[12px]  cursor-pointer disabled:opacity-50"
+                  className="px-3.5 py-1.5 bg-[#F0002B] hover:bg-[#D80027] text-white text-[11px] sm:text-xs font-bold rounded-[8px] sm:rounded-[12px]  cursor-pointer disabled:opacity-50"
                 >
                   {submitting ? 'Menyimpan...' : editingVendor ? 'Simpan' : 'Tambah'}
                 </button>
@@ -283,7 +283,7 @@ export const VendorManagementModal: React.FC<VendorManagementModalProps> = ({
           {/* Vendors List Table */}
           <div className="border border-[#E2E8F0] rounded-[12px] sm:rounded-xl overflow-hidden">
             <div className="overflow-x-auto">
-              <table className="w-full border-collapse text-left text-[10px] sm:text-xs min-w-[360px] sm:min-w-full">
+              <table className="w-full border-collapse text-left text-[11px] sm:text-xs min-w-[360px] sm:min-w-full">
                 <thead>
                   <tr className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[#64748B] font-bold">
                     <th className="py-2 px-2 sm:px-3 w-8 sm:w-12 text-center">No</th>
@@ -300,7 +300,7 @@ export const VendorManagementModal: React.FC<VendorManagementModalProps> = ({
                           {idx + 1}
                         </td>
                         <td className="py-2 px-2 sm:px-3 font-mono font-bold text-[#1E293B]">
-                          <span className="px-1.5 py-0.5 bg-slate-100 border border-slate-200 rounded-[4px] sm:rounded-[6px] text-[10px] sm:text-[11px]">
+                          <span className="px-1.5 py-0.5 bg-slate-100 border border-slate-200 rounded-[4px] sm:rounded-[6px] text-[11px] sm:text-[11px]">
                             {v.vendorCode}
                           </span>
                         </td>
@@ -311,14 +311,14 @@ export const VendorManagementModal: React.FC<VendorManagementModalProps> = ({
                           <div className="flex items-center justify-end space-x-1">
                             <button
                               onClick={() => startEdit(v)}
-                              className="p-1 sm:p-1.5 text-[#64748B] hover:text-[#1E293B] hover:bg-slate-100 rounded-[6px] sm:rounded-[8px] transition-colors"
+                              className="inline-flex items-center justify-center max-sm:min-h-[44px] max-sm:min-w-[44px] p-1 sm:p-1.5 text-[#64748B] hover:text-[#1E293B] hover:bg-slate-100 rounded-[6px] sm:rounded-[8px] transition-colors"
                               title="Edit Vendor"
                             >
                               <Edit2 className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
                             </button>
                             <button
                               onClick={() => handleDelete(v)}
-                              className="p-1 sm:p-1.5 text-red-500 hover:text-red-700 hover:bg-red-50 rounded-[6px] sm:rounded-[8px] transition-colors"
+                              className="inline-flex items-center justify-center max-sm:min-h-[44px] max-sm:min-w-[44px] p-1 sm:p-1.5 text-red-500 hover:text-red-700 hover:bg-red-50 rounded-[6px] sm:rounded-[8px] transition-colors"
                               title="Hapus Vendor"
                             >
                               <Trash2 className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
@@ -342,12 +342,12 @@ export const VendorManagementModal: React.FC<VendorManagementModalProps> = ({
 
         {/* Footer */}
         <div className="px-3.5 sm:px-5 py-2.5 sm:py-3 bg-[#F8FAFC] border-t border-[#E2E8F0] flex items-center justify-between">
-          <span className="text-[10px] sm:text-xs text-[#64748B]">
+          <span className="text-[11px] sm:text-xs text-[#64748B]">
             Total {vendors.length} vendor
           </span>
           <button
             onClick={onClose}
-            className="px-3 py-1.5 sm:px-4 sm:py-1.5 bg-white hover:bg-gray-100 text-[#1E293B] text-[10px] sm:text-xs font-bold rounded-[8px] sm:rounded-[12px] border border-[#E2E8F0] transition-colors"
+            className="px-3 py-1.5 sm:px-4 sm:py-1.5 bg-white hover:bg-gray-100 text-[#1E293B] text-[11px] sm:text-xs font-bold rounded-[8px] sm:rounded-[12px] border border-[#E2E8F0] transition-colors"
           >
             Selesai
           </button>

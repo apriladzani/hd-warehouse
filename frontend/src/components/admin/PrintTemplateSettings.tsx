@@ -29,6 +29,7 @@ export const PrintTemplateSettings: React.FC = () => {
   const [isDefault, setIsDefault] = useState(true);
   const [logoFile, setLogoFile] = useState<File | null>(null);
   const [loadError, setLoadError] = useState('');
+  const [reloadKey, setReloadKey] = useState(0);
   const [feedback, setFeedback] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [testPrint, setTestPrint] = useState(false);
@@ -40,13 +41,14 @@ export const PrintTemplateSettings: React.FC = () => {
 
   useEffect(() => {
     let active = true;
+    setLoadError('');
     fetch(ENDPOINT).then(async (response) => {
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'Pengaturan cetak tidak dapat dimuat.');
       if (active) apply(result);
     }).catch((reason) => { if (active) setLoadError(reason instanceof Error ? reason.message : 'Pengaturan cetak tidak dapat dimuat.'); });
     return () => { active = false; };
-  }, []);
+  }, [reloadKey]);
 
   // A chosen logo is shown from memory until it is uploaded on save.
   const logoPreview = useMemo(() => (logoFile ? URL.createObjectURL(logoFile) : ''), [logoFile]);
@@ -98,7 +100,7 @@ export const PrintTemplateSettings: React.FC = () => {
     } finally { setBusy(false); }
   };
 
-  if (loadError) return <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">{loadError}</div>;
+  if (loadError) return <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800"><span>{loadError}</span><button type="button" onClick={() => setReloadKey((key) => key + 1)} className="hd-button hd-button--secondary"><RotateCcw size={14} />Coba lagi</button></div>;
   if (!saved) return <StateMessage kind="loading">Memuat pengaturan cetak...</StateMessage>;
 
   const { header, title, info, table, notes, signatures } = form;
@@ -140,7 +142,7 @@ export const PrintTemplateSettings: React.FC = () => {
             </div>
             <div className="mt-2 flex flex-wrap items-center gap-3 rounded-lg border border-dashed border-[#CBD5E1] bg-[#F8FAFC] p-2">
               <div className="grid h-12 w-32 place-items-center overflow-hidden rounded bg-white">
-                {logoPreview || header.logoUrl ? <img src={logoPreview || header.logoUrl} alt="Preview logo" className="max-h-11 max-w-full object-contain" /> : <ImagePlus size={20} className="text-[#94A3B8]" />}
+                {logoPreview || header.logoUrl ? <img src={logoPreview || header.logoUrl} alt="Preview logo" className="max-h-11 max-w-full object-contain" /> : <ImagePlus size={20} className="text-[#64748B]" />}
               </div>
               <div className="min-w-0 flex-1 text-[11px] text-[#64748B]">
                 <label className="block text-xs font-medium text-[#475569]">Logo (opsional)
@@ -296,7 +298,7 @@ function Field({ label, value, onChange, max, disabled, className }: { label: st
 
 function Toggle({ label, checked, onChange, disabled, hint }: { label: string; checked: boolean; onChange: (checked: boolean) => void; disabled?: boolean; hint?: string }) {
   return (
-    <label className={`flex items-start gap-2 rounded-lg border border-[#E2E8F0] px-2 py-1.5 text-xs ${disabled ? 'text-[#94A3B8]' : 'text-[#475569]'}`}>
+    <label className={`flex items-start gap-2 rounded-lg border border-[#E2E8F0] px-2 py-1.5 text-xs ${disabled ? 'text-[#64748B]' : 'text-[#475569]'}`}>
       <input type="checkbox" className="mt-0.5" checked={checked} disabled={disabled} onChange={(event) => onChange(event.target.checked)} />
       <span>Tampilkan {label}{hint && <small className="block text-[10px]">{hint}</small>}</span>
     </label>

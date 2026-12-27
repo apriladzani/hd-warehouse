@@ -77,7 +77,7 @@ export const FinanceAccessGate: React.FC<{ currentUser: User; onBack: () => void
   };
 
   if (loading && !status) return <div className="hd-surface mx-auto max-w-md p-5 text-sm text-[#64748B]">Memeriksa akses Finance…</div>;
-  if (!status) return <section className="hd-surface p-5"><p role="alert">{error || 'Status akses Finance belum tersedia.'}</p><button onClick={() => { setLoading(true); setError(''); void refreshStatus(); }}>Coba lagi</button><button onClick={onBack}>Kembali</button></section>;
+  if (!status) return <section className="hd-surface space-y-3 p-5"><p role="alert" className="text-sm text-[#1E293B]">{error || 'Status akses Finance belum tersedia.'}</p><div className="flex flex-wrap gap-2"><button type="button" className="hd-button hd-button--primary" onClick={() => { setLoading(true); setError(''); void refreshStatus(); }}>Coba lagi</button><button type="button" className="hd-button hd-button--secondary" onClick={onBack}>Kembali</button></div></section>;
   if (status?.active) return <>{children}</>;
 
   return <section className="hd-finance-access hd-surface mx-auto w-full max-w-md p-4 sm:p-5" aria-labelledby="finance-access-heading">

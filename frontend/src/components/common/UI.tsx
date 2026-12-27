@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { AlertCircle, Inbox, LoaderCircle, type LucideIcon } from 'lucide-react';
 
 export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
@@ -55,4 +55,16 @@ export function StateMessage({ kind = 'empty', children, className = '' }: {
 }) {
   const Icon = kind === 'loading' ? LoaderCircle : kind === 'error' ? AlertCircle : Inbox;
   return <div className={`hd-state hd-state--${kind} ${className}`} role={kind === 'error' ? 'alert' : 'status'}><Icon size={20} className={kind === 'loading' ? 'animate-spin' : ''} aria-hidden="true" /><span>{children}</span></div>;
+}
+
+// Escape closes the open dialog. Pass active=false while it is saving.
+export function useEscape(active: boolean, onClose: () => void) {
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    if (!active) return;
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') close.current(); };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [active]);
 }

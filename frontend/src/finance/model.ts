@@ -43,6 +43,18 @@ export const FORMULA_TEXT: Partial<Record<Metric, string>> = {
 };
 export const STATUS_LABEL: Record<DataStatus, string> = { Available: 'Available', Partial: 'Partial', Missing: 'Missing' };
 
+// What the user reads for a data status, and for the outcome of an HD Outlet sync.
+export const statusText = (status: string) => ({ Available: 'Lengkap', Partial: 'Sebagian', Missing: 'Data missing' })[status] ?? status;
+export const runText = (status: string) => ({ success: 'Berhasil', partial: 'Sebagian', failed: 'Gagal', running: 'Berjalan' })[status] ?? status;
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+// 2026-12-01 → 1 Des 2026
+export function dateText(iso: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
+  return match ? `${Number(match[3])} ${MONTHS[Number(match[2]) - 1]} ${match[1]}` : iso;
+}
+export const periodText = (p: { startDate: string; endDate: string }) => p.startDate === p.endDate ? dateText(p.startDate) : `${dateText(p.startDate)} – ${dateText(p.endDate)}`;
+
 export const unavailableValue: Value = { amount: '0', status: 'Missing', reasons: ['Laporan Finance belum tersedia.'] };
 export function unitLabel(unit: Unit, outlets: OutletOption[] = []) {
   if (unit.type === 'WAREHOUSE') return 'Warehouse';
